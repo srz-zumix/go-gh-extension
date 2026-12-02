@@ -69,7 +69,12 @@ func compileRulesetRefPattern(pattern string) (rulesetRefPattern, error) {
 				return rulesetRefPattern{}, fmt.Errorf("trailing backslash")
 			}
 			if pattern[i+1] == '/' {
-				segments = append(segments, current.String())
+				segment := current.String()
+				if segment == "**" {
+					// An escaped separator does not make "**" recursive.
+					segment = "*"
+				}
+				segments = append(segments, segment)
 				current.Reset()
 			} else {
 				current.WriteByte('\\')
@@ -108,26 +113,18 @@ func compileRulesetRefPattern(pattern string) (rulesetRefPattern, error) {
 			return rulesetRefPattern{}, err
 		}
 	}
-	return rulesetRefPattern{segments: segments, fullRef: len(segments) > 1 && literalRulesetSegment(segments[0]) == "refs"}, nil
+	return rulesetRefPattern{segments: segments, fullRef: len(segments) > 1 && isRulesetRefsSegment(segments[0])}, nil
 }
 
-func literalRulesetSegment(segment string) string {
-	var value strings.Builder
-	for i := 0; i < len(segment); i++ {
-		switch segment[i] {
-		case '\\':
-			i++
-			if i == len(segment) {
-				return ""
-			}
-			value.WriteByte(segment[i])
-		case '*', '?', '[':
-			return ""
-		default:
-			value.WriteByte(segment[i])
-		}
+// isRulesetRefsSegment reports whether segment matches the "refs" namespace.
+// Segments consisting only of wildcards ("*", "?") are treated as branch
+// name patterns rather than ref namespace patterns.
+func isRulesetRefsSegment(segment string) bool {
+	if strings.Trim(segment, "*?") == "" {
+		return false
 	}
-	return value.String()
+	matched, err := path.Match(segment, "refs")
+	return err == nil && matched
 }
 
 func normalizeRulesetClass(class string) (string, error) {
