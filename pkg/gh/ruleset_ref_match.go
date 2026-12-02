@@ -1,0 +1,249 @@
+package gh
+
+import (
+	"fmt"
+	"path"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/google/go-github/v93/github"
+)
+
+type rulesetRefPattern struct {
+	special  string
+	segments []string
+	fullRef  bool
+}
+
+// MatchRulesetBranchRefName matches branch conditions using GitHub's pathname
+// fnmatch semantics. It returns an error for unsupported or malformed patterns.
+func MatchRulesetBranchRefName(branch, defaultBranch string, condition *github.RepositoryRulesetRefConditionParameters) (bool, error) {
+	if condition == nil {
+		return false, fmt.Errorf("ruleset ref condition is missing")
+	}
+	if branch == "" {
+		return false, fmt.Errorf("branch name is empty")
+	}
+
+	included, excluded := false, false
+	for _, group := range []struct {
+		patterns []string
+		matched  *bool
+	}{
+		{condition.Include, &included},
+		{condition.Exclude, &excluded},
+	} {
+		for _, pattern := range group.patterns {
+			compiled, err := compileRulesetRefPattern(pattern)
+			if err != nil {
+				return false, fmt.Errorf("invalid ref pattern %q: %w", pattern, err)
+			}
+			matched, err := compiled.match(branch, defaultBranch)
+			if err != nil {
+				return false, fmt.Errorf("match ref pattern %q: %w", pattern, err)
+			}
+			*group.matched = *group.matched || matched
+		}
+	}
+	return included && !excluded, nil
+}
+
+func compileRulesetRefPattern(pattern string) (rulesetRefPattern, error) {
+	switch pattern {
+	case "~ALL", "~DEFAULT_BRANCH":
+		return rulesetRefPattern{special: pattern}, nil
+	}
+	if strings.HasPrefix(pattern, "~") {
+		return rulesetRefPattern{}, fmt.Errorf("unsupported special ref")
+	}
+	if !utf8.ValidString(pattern) {
+		return rulesetRefPattern{}, fmt.Errorf("pattern is not valid UTF-8")
+	}
+
+	var segments []string
+	var current strings.Builder
+	for i := 0; i < len(pattern); {
+		switch pattern[i] {
+		case '\\':
+			if i+1 == len(pattern) {
+				return rulesetRefPattern{}, fmt.Errorf("trailing backslash")
+			}
+			if pattern[i+1] == '/' {
+				segments = append(segments, current.String())
+				current.Reset()
+			} else {
+				current.WriteByte('\\')
+				current.WriteByte(pattern[i+1])
+			}
+			i += 2
+		case '/':
+			segments = append(segments, current.String())
+			current.Reset()
+			i++
+		case '[':
+			end := i + 1
+			for end < len(pattern) && pattern[end] != ']' {
+				if pattern[end] == '\\' {
+					end++
+				}
+				end++
+			}
+			if end >= len(pattern) {
+				return rulesetRefPattern{}, fmt.Errorf("unterminated character class")
+			}
+			class, err := normalizeRulesetClass(pattern[i+1 : end])
+			if err != nil {
+				return rulesetRefPattern{}, err
+			}
+			current.WriteString(class)
+			i = end + 1
+		default:
+			current.WriteByte(pattern[i])
+			i++
+		}
+	}
+	segments = append(segments, current.String())
+	for _, segment := range segments {
+		if _, err := path.Match(segment, ""); err != nil {
+			return rulesetRefPattern{}, err
+		}
+	}
+	return rulesetRefPattern{segments: segments, fullRef: len(segments) > 1 && literalRulesetSegment(segments[0]) == "refs"}, nil
+}
+
+func literalRulesetSegment(segment string) string {
+	var value strings.Builder
+	for i := 0; i < len(segment); i++ {
+		switch segment[i] {
+		case '\\':
+			i++
+			if i == len(segment) {
+				return ""
+			}
+			value.WriteByte(segment[i])
+		case '*', '?', '[':
+			return ""
+		default:
+			value.WriteByte(segment[i])
+		}
+	}
+	return value.String()
+}
+
+func normalizeRulesetClass(class string) (string, error) {
+	if class == "" {
+		return "", fmt.Errorf("empty character class")
+	}
+	negated := strings.HasPrefix(class, "!") || strings.HasPrefix(class, "^")
+	if negated {
+		class = class[1:]
+		if class == "" {
+			return "?", nil
+		}
+	}
+
+	type classRune struct {
+		value   rune
+		escaped bool
+	}
+	runes := []rune(class)
+	var chars []classRune
+	for i := 0; i < len(runes); i++ {
+		if runes[i] == '\\' {
+			i++
+			if i == len(runes) {
+				return "", fmt.Errorf("trailing backslash in character class")
+			}
+			chars = append(chars, classRune{value: runes[i], escaped: true})
+		} else {
+			chars = append(chars, classRune{value: runes[i]})
+		}
+	}
+	var result strings.Builder
+	result.WriteByte('[')
+	if negated {
+		result.WriteByte('^')
+	}
+	for i := 0; i < len(chars); {
+		lo := chars[i].value
+		if i+2 < len(chars) && chars[i+1].value == '-' && !chars[i+1].escaped {
+			hi := chars[i+2].value
+			writeRulesetClassRune(&result, lo)
+			if lo <= hi {
+				result.WriteByte('-')
+			}
+			writeRulesetClassRune(&result, hi)
+			i += 3
+			continue
+		}
+		writeRulesetClassRune(&result, lo)
+		i++
+	}
+	result.WriteByte(']')
+	return result.String(), nil
+}
+
+func writeRulesetClassRune(result *strings.Builder, r rune) {
+	switch r {
+	case '-', ']', '\\', '^':
+		result.WriteByte('\\')
+	}
+	result.WriteRune(r)
+}
+
+func (p rulesetRefPattern) match(branch, defaultBranch string) (bool, error) {
+	switch p.special {
+	case "~ALL":
+		return true, nil
+	case "~DEFAULT_BRANCH":
+		if defaultBranch == "" {
+			return false, fmt.Errorf("default branch is missing")
+		}
+		return branch == defaultBranch, nil
+	}
+	if p.fullRef {
+		branch = "refs/heads/" + branch
+	}
+
+	names := strings.Split(branch, "/")
+	type position struct{ pattern, name int }
+	memo := make(map[position]bool)
+	seen := make(map[position]bool)
+	var match func(int, int) (bool, error)
+	match = func(patternIndex, nameIndex int) (bool, error) {
+		pos := position{patternIndex, nameIndex}
+		if seen[pos] {
+			return memo[pos], nil
+		}
+		seen[pos] = true
+		if patternIndex == len(p.segments) {
+			memo[pos] = nameIndex == len(names)
+			return memo[pos], nil
+		}
+		segment := p.segments[patternIndex]
+		if segment == "**" && patternIndex+1 < len(p.segments) {
+			zero, err := match(patternIndex+1, nameIndex)
+			if err != nil || zero {
+				memo[pos] = zero
+				return zero, err
+			}
+			if nameIndex < len(names) && !strings.HasPrefix(names[nameIndex], ".") {
+				more, err := match(patternIndex, nameIndex+1)
+				memo[pos] = more
+				return more, err
+			}
+			return false, nil
+		}
+		if nameIndex == len(names) || (strings.HasPrefix(names[nameIndex], ".") && !strings.HasPrefix(segment, ".")) {
+			return false, nil
+		}
+		matched, err := path.Match(segment, names[nameIndex])
+		if err != nil || !matched {
+			return false, err
+		}
+		matched, err = match(patternIndex+1, nameIndex+1)
+		memo[pos] = matched
+		return matched, err
+	}
+	return match(0, 0)
+}

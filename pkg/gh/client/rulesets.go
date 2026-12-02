@@ -2,9 +2,57 @@ package client
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
+	"net/url"
 
 	"github.com/google/go-github/v93/github"
 )
+
+// ListRepositoryBranchRules retrieves every page of raw rules for a branch.
+func (g *GitHubClient) ListRepositoryBranchRules(ctx context.Context, owner, repo, branch string) ([]*json.RawMessage, error) {
+	path := fmt.Sprintf("repos/%s/%s/rules/branches/%s", url.PathEscape(owner), url.PathEscape(repo), url.PathEscape(branch))
+	opts := &github.ListOptions{Page: 1}
+	seen := make(map[int]bool)
+	return paginate(ctx, opts, 0, func(ctx context.Context) ([]*json.RawMessage, *github.Response, error) {
+		if seen[opts.Page] {
+			return nil, nil, fmt.Errorf("repeated branch rules page %d", opts.Page)
+		}
+		seen[opts.Page] = true
+		u, err := addOptions(path, opts)
+		if err != nil {
+			return nil, nil, err
+		}
+		req, err := g.client.NewRequest(ctx, "GET", u, nil)
+		if err != nil {
+			return nil, nil, err
+		}
+		var rules []*json.RawMessage
+		resp, err := g.client.Do(req, &rules)
+		if err != nil {
+			return nil, resp, err
+		}
+		if rules == nil {
+			return nil, resp, fmt.Errorf("invalid branch rules response")
+		}
+		return rules, resp, nil
+	})
+}
+
+// GetRepositoryRulesetRaw retrieves a ruleset without discarding unknown fields.
+func (g *GitHubClient) GetRepositoryRulesetRaw(ctx context.Context, owner, repo string, rulesetID int64, includesParents bool) (json.RawMessage, error) {
+	path := fmt.Sprintf("repos/%s/%s/rulesets/%d?includes_parents=%t", url.PathEscape(owner), url.PathEscape(repo), rulesetID, includesParents)
+	req, err := g.client.NewRequest(ctx, "GET", path, nil)
+	if err != nil {
+		return nil, err
+	}
+	var ruleset json.RawMessage
+	_, err = g.client.Do(req, &ruleset)
+	if err != nil {
+		return nil, err
+	}
+	return ruleset, nil
+}
 
 // ListRepositoryRulesets retrieves all rulesets for a specific repository
 func (g *GitHubClient) ListRepositoryRulesets(ctx context.Context, owner string, repo string, includesParents bool) ([]*github.RepositoryRuleset, error) {
@@ -15,16 +63,24 @@ func (g *GitHubClient) ListRepositoryRulesets(ctx context.Context, owner string,
 			PerPage: defaultPerPage,
 		},
 	}
+	seen := map[int]bool{1: true}
 
 	for {
 		rulesets, resp, err := g.client.Repositories.GetAllRulesets(ctx, owner, repo, opt)
 		if err != nil {
 			return nil, err
 		}
+		if rulesets == nil {
+			return nil, fmt.Errorf("invalid repository rulesets response")
+		}
 		allRulesets = append(allRulesets, rulesets...)
 		if resp.NextPage == 0 {
 			break
 		}
+		if resp.NextPage < 0 || seen[resp.NextPage] {
+			return nil, fmt.Errorf("invalid or repeated repository rulesets page %d", resp.NextPage)
+		}
+		seen[resp.NextPage] = true
 		opt.Page = resp.NextPage
 	}
 
