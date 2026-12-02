@@ -23,6 +23,8 @@ func TestMatchRulesetBranchRefName(t *testing.T) {
 		{"escaped ref namespace", "main", "main", []string{`refs\/heads\/main`}, nil, true},
 		{"escaped different namespace", "refs/tags/main", "main", []string{`refs\/tags\/main`}, nil, false},
 		{"pattern in ref namespace", "main", "main", []string{"refs/*/main"}, nil, true},
+		{"wildcard first segment is branch-relative", "release/stable", "main", []string{"r*/*"}, nil, true},
+		{"wildcard first segment exclusion is branch-relative", "release/stable", "main", []string{"~ALL"}, []string{"r*/*"}, false},
 		{"escaped slash after double star is not recursive", "feature/nested/main", "main", []string{`refs/heads/**\/main`}, nil, false},
 		{"escaped slash after double star matches one level", "feature/main", "main", []string{`refs/heads/**\/main`}, nil, true},
 		{"character class ref namespace", "main", "main", []string{"[r]efs/heads/main"}, nil, true},

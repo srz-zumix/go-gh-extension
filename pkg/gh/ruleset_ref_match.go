@@ -13,6 +13,10 @@ type rulesetRefPattern struct {
 	special  string
 	segments []string
 	fullRef  bool
+	// ambiguous is set when the first segment is a wildcard pattern that
+	// matches "refs" (e.g. "r*"). Such patterns are tried both as full refs
+	// and as branch-relative patterns.
+	ambiguous bool
 }
 
 // MatchRulesetBranchRefName matches branch conditions using GitHub's pathname
@@ -113,7 +117,8 @@ func compileRulesetRefPattern(pattern string) (rulesetRefPattern, error) {
 			return rulesetRefPattern{}, err
 		}
 	}
-	return rulesetRefPattern{segments: segments, fullRef: len(segments) > 1 && isRulesetRefsSegment(segments[0])}, nil
+	fullRef := len(segments) > 1 && isRulesetRefsSegment(segments[0])
+	return rulesetRefPattern{segments: segments, fullRef: fullRef, ambiguous: fullRef && segments[0] != "refs"}, nil
 }
 
 // isRulesetRefsSegment reports whether segment matches the "refs" namespace.
@@ -198,10 +203,20 @@ func (p rulesetRefPattern) match(branch, defaultBranch string) (bool, error) {
 		}
 		return branch == defaultBranch, nil
 	}
+	if p.ambiguous {
+		matched, err := p.matchName("refs/heads/" + branch)
+		if err != nil || matched {
+			return matched, err
+		}
+		return p.matchName(branch)
+	}
 	if p.fullRef {
 		branch = "refs/heads/" + branch
 	}
+	return p.matchName(branch)
+}
 
+func (p rulesetRefPattern) matchName(branch string) (bool, error) {
 	names := strings.Split(branch, "/")
 	type position struct{ pattern, name int }
 	memo := make(map[position]bool)
