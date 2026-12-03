@@ -161,6 +161,11 @@ func rulesetSegmentMatchesOtherThanRefs(segment string) bool {
 			for r := rune(0x20); r < 0x7f; r++ {
 				candidates = append(candidates, r)
 			}
+			// Probe every literal and range boundary in the class (and their
+			// neighbours) so non-ASCII alternatives such as "[rβ]" are detected.
+			for _, r := range class {
+				candidates = append(candidates, r, r-1, r+1)
+			}
 			for _, r := range candidates {
 				if r == rune(refs[pos]) || r == '/' {
 					continue
