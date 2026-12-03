@@ -66,6 +66,16 @@ func ListRepositoryRulesets(ctx context.Context, g *GitHubClient, repo repositor
 	return g.ListRepositoryRulesets(ctx, repo.Owner, repo.Name, includesParents)
 }
 
+// ListRepositoryBranchRules retrieves raw rules that apply to a branch.
+func ListRepositoryBranchRules(ctx context.Context, g *GitHubClient, repo repository.Repository, branch string) ([]*json.RawMessage, error) {
+	return g.ListRepositoryBranchRules(ctx, repo.Owner, repo.Name, branch)
+}
+
+// GetRepositoryRulesetRaw retrieves a raw repository ruleset by ID.
+func GetRepositoryRulesetRaw(ctx context.Context, g *GitHubClient, repo repository.Repository, rulesetID int64, includesParents bool) (json.RawMessage, error) {
+	return g.GetRepositoryRulesetRaw(ctx, repo.Owner, repo.Name, rulesetID, includesParents)
+}
+
 func GetRepositoryRuleset(ctx context.Context, g *GitHubClient, repo repository.Repository, rulesetID int64, includesParents bool) (*github.RepositoryRuleset, error) {
 	return g.GetRepositoryRuleset(ctx, repo.Owner, repo.Name, rulesetID, includesParents)
 }
