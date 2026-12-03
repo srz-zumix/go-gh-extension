@@ -3,6 +3,7 @@ package gh
 import (
 	"testing"
 
+	"github.com/cli/go-gh/v2/pkg/repository"
 	"github.com/google/go-github/v93/github"
 )
 
@@ -111,5 +112,61 @@ func TestGroupBillingUsageRowsBareRepositoryNameOtherOrganization(t *testing.T) 
 	groups := GroupBillingUsageRows(rows, BillingGroupByRepository)
 	if len(groups) != 2 || groups[0].Key != "org-a/shared" || groups[0].Lines != 2 || groups[1].Key != "org-b/shared" {
 		t.Fatalf("unexpected groups: %+v", groups)
+	}
+}
+
+func TestAICreditAndBudgetWrappersUseOwner(t *testing.T) {
+	owner := repository.Repository{Owner: "fixture-owner", Name: "fixture-repository"}
+	const usage = `{"timePeriod":{"year":2031},"usageItems":[]}`
+	const budgets = `{"budgets":[]}`
+	tests := []struct {
+		name string
+		path string
+		body string
+		call func(*GitHubClient) error
+	}{
+		{
+			name: "organization usage", path: "organizations/fixture-owner/settings/billing/ai_credit/usage", body: usage,
+			call: func(g *GitHubClient) error {
+				_, err := GetOrgAICreditUsage(t.Context(), g, owner, nil)
+				return err
+			},
+		},
+		{
+			name: "user usage", path: "users/fixture-owner/settings/billing/ai_credit/usage", body: usage,
+			call: func(g *GitHubClient) error {
+				_, err := GetUserAICreditUsage(t.Context(), g, owner, nil)
+				return err
+			},
+		},
+		{
+			name: "enterprise usage", path: "enterprises/fixture-owner/settings/billing/ai_credit/usage", body: usage,
+			call: func(g *GitHubClient) error {
+				_, err := GetEnterpriseAICreditUsage(t.Context(), g, owner, nil)
+				return err
+			},
+		},
+		{
+			name: "organization budgets", path: "organizations/fixture-owner/settings/billing/budgets", body: budgets,
+			call: func(g *GitHubClient) error {
+				_, err := ListOrgBillingBudgets(t.Context(), g, owner, nil)
+				return err
+			},
+		},
+		{
+			name: "enterprise budgets", path: "enterprises/fixture-owner/settings/billing/budgets", body: budgets,
+			call: func(g *GitHubClient) error {
+				_, err := ListEnterpriseBillingBudgets(t.Context(), g, owner, nil)
+				return err
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			g, _ := newFixtureClient(t, map[string]fixtureResponse{"GET " + fixtureAPI + tt.path: ok(tt.body)})
+			if err := tt.call(g); err != nil {
+				t.Fatal(err)
+			}
+		})
 	}
 }

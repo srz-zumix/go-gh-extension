@@ -151,6 +151,8 @@ type PermissionStatsOptions struct {
 	// agent mode matches AgentMode. Usage records carry no agent mode, so every usage record
 	// of a matching session is counted. Other permission filters never affect usage.
 	UsageByAgentMode bool
+	// IncludeDailyUsage exports usage grouped by local date.
+	IncludeDailyUsage bool
 	// Kind, when non-empty, restricts to requests whose Kind matches any of these exact
 	// values (e.g. "shell", "read", "write").
 	Kind []string
@@ -175,6 +177,11 @@ type PermissionStatsOptions struct {
 	// Top, when > 0, keeps only the top N entries (by Total, then Key) of each axis.
 	// 0 keeps every entry.
 	Top int
+}
+
+// EnableDailyUsage requests untruncated daily usage metrics.
+func (opts *PermissionStatsOptions) EnableDailyUsage() {
+	opts.IncludeDailyUsage = true
 }
 
 // Count is one entry of a PermissionStats axis: a key (e.g. a command identifier) and the
@@ -239,6 +246,7 @@ type PermissionStats struct {
 	UsageCacheWriteTokens   int64
 	UsageOutputTokens       int64
 	UsageAPIDurationMs      float64
+	DailyUsage              *SessionDailyUsage `json:",omitempty"`
 	ByCWDUsage              []UsageCount
 	ByModelUsage            []UsageCount
 	ByRoleUsage             []UsageCount
@@ -395,6 +403,10 @@ func CollectPermissionStats(opts PermissionStatsOptions) (*PermissionStats, erro
 		Since: opts.Since, Until: opts.Until, Scope: opts.Scope,
 		AskUser: &AskUserStats{}, PermissionWait: &PermissionWaitStats{}, Sandbox: &SandboxStats{},
 	}
+	var daily *sessionDailyCollector
+	if opts.IncludeDailyUsage {
+		daily = newSessionDailyCollector()
+	}
 
 	for _, s := range sessions {
 		if opts.SessionID != "" && s.ID != opts.SessionID {
@@ -407,7 +419,7 @@ func CollectPermissionStats(opts PermissionStatsOptions) (*PermissionStats, erro
 		// Usage is aggregated independently of the permission requests below: a session
 		// with no permission requests (e.g. one that only ran read-only tools with no
 		// approval rules) still has a usage total worth reporting.
-		activity, err := readSessionActivity(s, opts.Since, opts.Until)
+		activity, err := readSessionActivity(s, opts.Since, opts.Until, opts.IncludeDailyUsage)
 		if err != nil {
 			return nil, fmt.Errorf("failed to read events for session %q: %w", s.ID, err)
 		}
@@ -443,10 +455,14 @@ func CollectPermissionStats(opts PermissionStatsOptions) (*PermissionStats, erro
 			found = false
 		}
 		if found {
+			if daily != nil {
+				daily.add(activity.usageCollector, opts.Since, opts.Until)
+			}
 			stats.UsageSessions++
 			if usage.Incomplete {
 				stats.UsageIncompleteSessions++
 			}
+
 			stats.UsageRequests += usage.Requests
 			stats.UsagePremiumRequests += usage.PremiumRequests
 			stats.UsageAIU += usage.AIU
@@ -533,6 +549,9 @@ func CollectPermissionStats(opts PermissionStatsOptions) (*PermissionStats, erro
 		}
 	}
 
+	if daily != nil {
+		stats.DailyUsage = daily.finish()
+	}
 	stats.ByResult = byResult.finish(opts.Top)
 	stats.ByDecisionSource = byDecisionSource.finish(opts.Top)
 	stats.ByAgentMode = byAgentMode.finish(opts.Top)

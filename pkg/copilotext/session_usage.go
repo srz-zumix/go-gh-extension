@@ -137,11 +137,231 @@ func (u *SessionUsage) add(other SessionUsage) {
 }
 
 type usageEntry struct {
-	at       time.Time
-	snapshot *rawSessionShutdown
-	record   SessionUsage
-	model    string
-	role     string
+	at              time.Time
+	snapshot        *rawSessionShutdown
+	record          SessionUsage
+	model           string
+	role            string
+	dailyIncomplete bool
+	dailyRecord     dailyRecordMetrics
+	dailySnapshot   dailySnapshotMetrics
+}
+
+type dailyRecordMetrics struct {
+	aiuNano        int64
+	tokens         int64
+	aiuComplete    bool
+	tokensComplete bool
+}
+
+type dailySnapshotMetrics struct {
+	aiuTotalPresent bool
+	aiuTotal        int64
+	aiuModels       map[string]int64
+	aiuComplete     bool
+	tokensPresent   bool
+	tokensTotal     int64
+	tokensModels    map[string]int64
+	tokensComplete  bool
+}
+
+func dailyUsageRecordMetrics(raw json.RawMessage) dailyRecordMetrics {
+	var data struct {
+		Usage struct {
+			Input        *int64 `json:"inputTokens"`
+			CacheRead    *int64 `json:"cacheReadTokens"`
+			CacheWrite   *int64 `json:"cacheWriteTokens"`
+			Output       *int64 `json:"outputTokens"`
+			CopilotUsage *struct {
+				AIU          *int64 `json:"totalNanoAiu"`
+				TokenDetails []struct {
+					Type  string `json:"tokenType"`
+					Count *int64 `json:"tokenCount"`
+				} `json:"tokenDetails"`
+			} `json:"copilotUsage"`
+		} `json:"usage"`
+	}
+	if json.Unmarshal(raw, &data) != nil {
+		return dailyRecordMetrics{}
+	}
+	var result dailyRecordMetrics
+	if data.Usage.CopilotUsage != nil && data.Usage.CopilotUsage.AIU != nil &&
+		*data.Usage.CopilotUsage.AIU >= 0 {
+		result.aiuNano = *data.Usage.CopilotUsage.AIU
+		result.aiuComplete = true
+	}
+
+	if data.Usage.CopilotUsage != nil && len(data.Usage.CopilotUsage.TokenDetails) > 0 {
+		totals := make(map[string]int64, 4)
+		complete := true
+		for _, token := range data.Usage.CopilotUsage.TokenDetails {
+			if token.Count == nil || *token.Count < 0 {
+				complete = false
+				continue
+			}
+			switch token.Type {
+			case "input", "cache_read", "cache_write", "output":
+				value, ok := addDailyValue(totals[token.Type], *token.Count)
+				if !ok {
+					complete = false
+					continue
+				}
+				totals[token.Type] = value
+			default:
+				complete = false
+			}
+		}
+		for _, tokenType := range []string{"input", "cache_read", "cache_write", "output"} {
+			if _, ok := totals[tokenType]; !ok {
+				complete = false
+			}
+		}
+		if complete {
+			for _, tokenType := range []string{"input", "cache_read", "cache_write", "output"} {
+				value, ok := addDailyValue(result.tokens, totals[tokenType])
+				if !ok {
+					complete = false
+					break
+				}
+				result.tokens = value
+			}
+		}
+		result.tokensComplete = complete
+		return result
+	}
+
+	if data.Usage.Input == nil || data.Usage.CacheRead == nil || data.Usage.CacheWrite == nil ||
+		data.Usage.Output == nil || *data.Usage.Input < 0 || *data.Usage.CacheRead < 0 ||
+		*data.Usage.CacheWrite < 0 || *data.Usage.Output < 0 ||
+		*data.Usage.CacheRead > *data.Usage.Input ||
+		*data.Usage.CacheWrite > *data.Usage.Input-*data.Usage.CacheRead {
+		return result
+	}
+	result.tokens, result.tokensComplete = addDailyValue(*data.Usage.Input, *data.Usage.Output)
+	return result
+}
+
+func dailyTokenDetails(raw json.RawMessage) (int64, bool) {
+	var details struct {
+		Input struct {
+			TokenCount *int64 `json:"tokenCount"`
+		} `json:"input"`
+		CacheRead struct {
+			TokenCount *int64 `json:"tokenCount"`
+		} `json:"cache_read"`
+		CacheWrite struct {
+			TokenCount *int64 `json:"tokenCount"`
+		} `json:"cache_write"`
+		Output struct {
+			TokenCount *int64 `json:"tokenCount"`
+		} `json:"output"`
+	}
+	if len(raw) == 0 || string(raw) == "null" || json.Unmarshal(raw, &details) != nil {
+		return 0, false
+	}
+	values := []*int64{
+		details.Input.TokenCount, details.CacheRead.TokenCount,
+		details.CacheWrite.TokenCount, details.Output.TokenCount,
+	}
+	var total int64
+	for _, value := range values {
+		if value == nil || *value < 0 {
+			return 0, false
+		}
+		var ok bool
+		total, ok = addDailyValue(total, *value)
+		if !ok {
+			return 0, false
+		}
+	}
+	return total, true
+}
+
+func dailySnapshotTokenValue(tokenDetails, usage json.RawMessage) (int64, bool, bool) {
+	if len(tokenDetails) > 0 && string(tokenDetails) != "null" {
+		value, complete := dailyTokenDetails(tokenDetails)
+		return value, true, complete
+	}
+	var fields struct {
+		Input      *int64 `json:"inputTokens"`
+		CacheRead  *int64 `json:"cacheReadTokens"`
+		CacheWrite *int64 `json:"cacheWriteTokens"`
+		Output     *int64 `json:"outputTokens"`
+	}
+	if len(usage) == 0 || string(usage) == "null" || json.Unmarshal(usage, &fields) != nil {
+		return 0, false, false
+	}
+	present := fields.Input != nil || fields.CacheRead != nil || fields.CacheWrite != nil || fields.Output != nil
+	if !present {
+		return 0, false, false
+	}
+	if fields.Input == nil || fields.CacheRead == nil || fields.CacheWrite == nil || fields.Output == nil ||
+		*fields.Input < 0 || *fields.CacheRead < 0 || *fields.CacheWrite < 0 || *fields.Output < 0 {
+		return 0, true, false
+	}
+	values := []int64{*fields.Input, *fields.CacheRead, *fields.CacheWrite, *fields.Output}
+	var total int64
+	for _, value := range values {
+		var ok bool
+		total, ok = addDailyValue(total, value)
+		if !ok {
+			return 0, true, false
+		}
+	}
+	return total, true, true
+}
+
+func dailySnapshotMetricValues(raw json.RawMessage) dailySnapshotMetrics {
+	var data struct {
+		AIU          *int64                     `json:"totalNanoAiu"`
+		TokenDetails json.RawMessage            `json:"tokenDetails"`
+		ModelMetrics map[string]json.RawMessage `json:"modelMetrics"`
+	}
+	if json.Unmarshal(raw, &data) != nil {
+		return dailySnapshotMetrics{}
+	}
+	result := dailySnapshotMetrics{aiuModels: make(map[string]int64), tokensModels: make(map[string]int64)}
+	if data.AIU != nil {
+		result.aiuTotalPresent = true
+		result.aiuTotal = *data.AIU
+	}
+	result.tokensTotal, result.tokensPresent, result.tokensComplete =
+		dailySnapshotTokenValue(data.TokenDetails, nil)
+	if !result.tokensPresent {
+		result.tokensPresent = len(data.TokenDetails) > 0 && string(data.TokenDetails) != "null"
+	}
+	result.aiuComplete = result.aiuTotalPresent && result.aiuTotal >= 0 && len(data.ModelMetrics) > 0
+	result.tokensComplete = result.tokensComplete && len(data.ModelMetrics) > 0
+	for model, rawMetrics := range data.ModelMetrics {
+		var metrics struct {
+			AIU          *int64          `json:"totalNanoAiu"`
+			TokenDetails json.RawMessage `json:"tokenDetails"`
+			Usage        json.RawMessage `json:"usage"`
+		}
+		if json.Unmarshal(rawMetrics, &metrics) != nil {
+			result.aiuComplete = false
+			result.tokensComplete = false
+			continue
+		}
+		if metrics.AIU == nil || *metrics.AIU < 0 {
+			result.aiuComplete = false
+		} else {
+			result.aiuModels[model] = *metrics.AIU
+		}
+		tokenValue, tokenPresent, tokenComplete := dailySnapshotTokenValue(metrics.TokenDetails, metrics.Usage)
+		if !tokenPresent || !tokenComplete {
+			result.tokensComplete = false
+		} else {
+			result.tokensModels[model] = tokenValue
+		}
+	}
+	if !result.aiuComplete {
+		result.aiuModels = nil
+	}
+	if !result.tokensComplete {
+		result.tokensModels = nil
+	}
+	return result
 }
 
 // usageCollector folds request deltas and cumulative snapshots in timestamp order.
@@ -149,6 +369,8 @@ type usageCollector struct {
 	session Session
 	entries []usageEntry
 	seen    map[string]bool
+	daily   bool
+	folds   map[int]usageFold
 }
 
 func (uc *usageCollector) handle(ev rawEvent) {
@@ -163,7 +385,15 @@ func (uc *usageCollector) handle(ev rawEvent) {
 			return
 		}
 		if data.hasUsage() {
-			uc.entries = append(uc.entries, usageEntry{at: ev.Timestamp, snapshot: &data})
+			dailySnapshot := dailySnapshotMetrics{}
+			if uc.daily {
+				dailySnapshot = dailySnapshotMetricValues(ev.Data)
+			}
+			uc.entries = append(uc.entries, usageEntry{
+				at: ev.Timestamp, snapshot: &data,
+				dailyIncomplete: uc.daily,
+				dailySnapshot:   dailySnapshot,
+			})
 		}
 	case "session.usage_record":
 		var data struct {
@@ -192,8 +422,14 @@ func (uc *usageCollector) handle(ev rawEvent) {
 		if key != "" {
 			uc.seen[key] = true
 		}
+		dailyRecord := dailyRecordMetrics{}
+		if uc.daily {
+			dailyRecord = dailyUsageRecordMetrics(ev.Data)
+		}
 		uc.entries = append(uc.entries, usageEntry{
 			at: ev.Timestamp, record: u, model: data.Usage.Model, role: data.Usage.role(ev),
+			dailyIncomplete: uc.daily && (!dailyRecord.aiuComplete || !dailyRecord.tokensComplete),
+			dailyRecord:     dailyRecord,
 		})
 	}
 }
@@ -206,9 +442,11 @@ func (uc *usageCollector) result() (SessionUsage, bool) {
 // open). Cumulative snapshots cover usage before since, so the state folded before
 // since is subtracted from the state folded before until.
 func (uc *usageCollector) resultWithin(since, until time.Time) (SessionUsage, bool) {
-	sort.SliceStable(uc.entries, func(i, j int) bool {
-		return uc.entries[i].at.Before(uc.entries[j].at)
-	})
+	if uc.folds == nil {
+		sort.SliceStable(uc.entries, func(i, j int) bool {
+			return uc.entries[i].at.Before(uc.entries[j].at)
+		})
+	}
 	beforeUntil := len(uc.entries)
 	if !until.IsZero() {
 		beforeUntil = sort.Search(len(uc.entries), func(i int) bool { return !uc.entries[i].at.Before(until) })
@@ -220,9 +458,9 @@ func (uc *usageCollector) resultWithin(since, until time.Time) (SessionUsage, bo
 	if beforeSince >= beforeUntil {
 		return SessionUsage{}, false
 	}
-	u, roles := foldUsageEntries(uc.entries[:beforeUntil])
+	u, roles := uc.foldAt(beforeUntil)
 	if beforeSince > 0 {
-		base, baseRoles := foldUsageEntries(uc.entries[:beforeSince])
+		base, baseRoles := uc.foldAt(beforeSince)
 		u.sub(base)
 		for model, baseModel := range base.Models {
 			modelUsage := u.Models[model]
@@ -299,6 +537,48 @@ func (uc *usageCollector) resultWithin(since, until time.Time) (SessionUsage, bo
 	return u, true
 }
 
+type usageFold struct {
+	usage SessionUsage
+	roles map[string]SessionUsage
+}
+
+func cloneUsageMap(source map[string]SessionUsage) map[string]SessionUsage {
+	result := make(map[string]SessionUsage, len(source))
+	for key, value := range source {
+		result[key] = value
+	}
+	return result
+}
+
+func (uc *usageCollector) foldAt(index int) (SessionUsage, map[string]SessionUsage) {
+	if state, ok := uc.folds[index]; ok {
+		usage := state.usage
+		usage.Models = cloneUsageMap(usage.Models)
+		usage.Roles = cloneUsageMap(usage.Roles)
+		return usage, cloneUsageMap(state.roles)
+	}
+	return foldUsageEntries(uc.entries[:index])
+}
+
+func (uc *usageCollector) prepareFolds(indices []int) {
+	sort.SliceStable(uc.entries, func(i, j int) bool { return uc.entries[i].at.Before(uc.entries[j].at) })
+	sort.Ints(indices)
+	uc.folds = make(map[int]usageFold, len(indices))
+	usage := SessionUsage{Models: make(map[string]SessionUsage), Roles: make(map[string]SessionUsage)}
+	roles := make(map[string]SessionUsage)
+	position := 0
+	for _, index := range indices {
+		for position < index {
+			foldUsageEntry(&usage, roles, uc.entries[position])
+			position++
+		}
+		copy := usage
+		copy.Models = cloneUsageMap(usage.Models)
+		copy.Roles = cloneUsageMap(usage.Roles)
+		uc.folds[index] = usageFold{usage: copy, roles: cloneUsageMap(roles)}
+	}
+}
+
 func (u *SessionUsage) sub(other SessionUsage) {
 	u.Requests -= other.Requests
 	u.PremiumRequests -= other.PremiumRequests
@@ -315,39 +595,42 @@ func foldUsageEntries(entries []usageEntry) (SessionUsage, map[string]SessionUsa
 	u := SessionUsage{Models: make(map[string]SessionUsage), Roles: make(map[string]SessionUsage)}
 	roles := make(map[string]SessionUsage)
 	for _, entry := range entries {
-		u.At = entry.at
-		if entry.snapshot == nil {
-			u.add(entry.record)
-			model := u.Models[entry.model]
-			model.add(entry.record)
-			u.Models[entry.model] = model
-			role := roles[entry.role]
-			role.add(entry.record)
-			roles[entry.role] = role
-			continue
-		}
-		data := entry.snapshot
-		snapshot := data.sessionUsage(entry.at)
-		// Snapshots replace covered counters; subsequent records add only new usage.
-		if data.TotalPremiumRequests != nil {
-			u.PremiumRequests = snapshot.PremiumRequests
-		}
-		if data.TotalNanoAiu != nil {
-			u.AIU = snapshot.AIU
-		}
-		if data.TotalAPIDurationMs != nil {
-			u.APIDurationMs = snapshot.APIDurationMs
-		}
-		if data.TokenDetails != nil {
-			u.InputTokens = snapshot.InputTokens
-			u.CacheReadTokens = snapshot.CacheReadTokens
-			u.CacheWriteTokens = snapshot.CacheWriteTokens
-			u.OutputTokens = snapshot.OutputTokens
-		}
-		if len(data.ModelMetrics) > 0 {
-			u.Models = snapshot.Models
-			u.Requests = snapshot.Requests
-		}
+		foldUsageEntry(&u, roles, entry)
 	}
 	return u, roles
+}
+
+func foldUsageEntry(u *SessionUsage, roles map[string]SessionUsage, entry usageEntry) {
+	u.At = entry.at
+	if entry.snapshot == nil {
+		u.add(entry.record)
+		model := u.Models[entry.model]
+		model.add(entry.record)
+		u.Models[entry.model] = model
+		role := roles[entry.role]
+		role.add(entry.record)
+		roles[entry.role] = role
+		return
+	}
+	data := entry.snapshot
+	snapshot := data.sessionUsage(entry.at)
+	if data.TotalPremiumRequests != nil {
+		u.PremiumRequests = snapshot.PremiumRequests
+	}
+	if data.TotalNanoAiu != nil {
+		u.AIU = snapshot.AIU
+	}
+	if data.TotalAPIDurationMs != nil {
+		u.APIDurationMs = snapshot.APIDurationMs
+	}
+	if data.TokenDetails != nil {
+		u.InputTokens = snapshot.InputTokens
+		u.CacheReadTokens = snapshot.CacheReadTokens
+		u.CacheWriteTokens = snapshot.CacheWriteTokens
+		u.OutputTokens = snapshot.OutputTokens
+	}
+	if len(data.ModelMetrics) > 0 {
+		u.Models = snapshot.Models
+		u.Requests = snapshot.Requests
+	}
 }

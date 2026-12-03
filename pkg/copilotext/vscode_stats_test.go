@@ -38,6 +38,11 @@ func TestCollectVSCodeStatsLogDetails(t *testing.T) {
 		t.Fatal("main log classification is incorrect")
 	}
 	child := session.Logs[1]
+	if stats.LogDetails.DailyVersion != 1 || len(child.Daily) != 1 ||
+		len(child.Daily[0].ByModel) != 2 || child.Daily[0].ByModel[0].InputTokens != 100 ||
+		!child.Daily[0].ByModel[0].Incomplete {
+		t.Fatalf("daily child models = %+v", child.Daily)
+	}
 	if len(child.Agents) != 2 || child.Agents[0] != "Other" || child.Agents[1] != "Explore" ||
 		child.LLMRequests != 2 || child.ToolCalls != 1 || child.Turns != 1 || len(child.ByModel) != 2 {
 		t.Fatalf("child = %+v, want all referencing names and untruncated own metrics", child)
