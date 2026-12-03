@@ -118,7 +118,7 @@ func compileRulesetRefPattern(pattern string) (rulesetRefPattern, error) {
 		}
 	}
 	fullRef := len(segments) > 1 && isRulesetRefsSegment(segments[0])
-	return rulesetRefPattern{segments: segments, fullRef: fullRef, ambiguous: fullRef && segments[0] != "refs"}, nil
+	return rulesetRefPattern{segments: segments, fullRef: fullRef, ambiguous: fullRef && rulesetSegmentMatchesOtherThanRefs(segments[0])}, nil
 }
 
 // isRulesetRefsSegment reports whether segment matches the "refs" namespace.
@@ -130,6 +130,53 @@ func isRulesetRefsSegment(segment string) bool {
 	}
 	matched, err := path.Match(segment, "refs")
 	return err == nil && matched
+}
+
+// rulesetSegmentMatchesOtherThanRefs reports whether a segment that matches
+// "refs" can also match some other name. Equivalent spellings of the literal
+// namespace (e.g. "r\efs", "[r]efs") are not ambiguous.
+func rulesetSegmentMatchesOtherThanRefs(segment string) bool {
+	const refs = "refs"
+	pos := 0
+	for i := 0; i < len(segment); {
+		switch segment[i] {
+		case '*', '?':
+			return true
+		case '\\':
+			i += 2
+			pos++
+		case '[':
+			end := i + 1
+			for end < len(segment) && segment[end] != ']' {
+				if segment[end] == '\\' {
+					end++
+				}
+				end++
+			}
+			class := segment[i : end+1]
+			if pos >= len(refs) {
+				return true
+			}
+			candidates := []rune{'\u00e9', '\u3042'}
+			for r := rune(0x20); r < 0x7f; r++ {
+				candidates = append(candidates, r)
+			}
+			for _, r := range candidates {
+				if r == rune(refs[pos]) || r == '/' {
+					continue
+				}
+				if matched, _ := path.Match(class, string(r)); matched {
+					return true
+				}
+			}
+			i = end + 1
+			pos++
+		default:
+			i++
+			pos++
+		}
+	}
+	return false
 }
 
 func normalizeRulesetClass(class string) (string, error) {
