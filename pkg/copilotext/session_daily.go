@@ -280,7 +280,10 @@ func (c *sessionDailyCollector) add(uc *usageCollector, since, until time.Time) 
 func dailyModelUsage(entries []usageEntry, since, until time.Time) map[string]map[string]SessionUsage {
 	result := make(map[string]map[string]SessionUsage)
 	aiu := newDailyMetricAttribution()
-	tokens := newDailyMetricAttribution()
+	var tokens [len(dailyTokenTypes)]*dailyMetricAttribution
+	for i := range tokens {
+		tokens[i] = newDailyMetricAttribution()
+	}
 	inWindow := func(at time.Time) bool {
 		return !at.IsZero() && (since.IsZero() || !at.Before(since)) && (until.IsZero() || at.Before(until))
 	}
@@ -297,7 +300,9 @@ func dailyModelUsage(entries []usageEntry, since, until time.Time) map[string]ma
 	for _, entry := range entries {
 		if entry.snapshot == nil {
 			aiu.addRecord(entry.model, entry.dailyRecord.aiuNano, entry.dailyRecord.aiuComplete)
-			tokens.addRecord(entry.model, entry.dailyRecord.tokens, entry.dailyRecord.tokensComplete)
+			for i, attribution := range tokens {
+				attribution.addRecord(entry.model, entry.dailyRecord.tokens[i], entry.dailyRecord.tokensComplete)
+			}
 			if !inWindow(entry.at) {
 				continue
 			}
@@ -314,15 +319,34 @@ func dailyModelUsage(entries []usageEntry, since, until time.Time) map[string]ma
 				add(localDate(entry.at), model, SessionUsage{AIU: float64(value) / 1e9})
 			}
 		}
-		residualTokens, acceptedTokens := tokens.snapshot(
-			entry.dailySnapshot.tokensTotal, entry.dailySnapshot.tokensModels,
-			entry.dailySnapshot.tokensPresent && entry.dailySnapshot.tokensComplete,
-		)
-		if acceptedTokens && inWindow(entry.at) {
-			for model, value := range residualTokens {
-				add(localDate(entry.at), model, SessionUsage{
-					InputTokens: value,
-				})
+		// Reconcile each token category independently so that residuals keep their
+		// category instead of being reported as input tokens.
+		tokensComplete := entry.dailySnapshot.tokensPresent && entry.dailySnapshot.tokensComplete
+		for i, attribution := range tokens {
+			var models map[string]int64
+			if entry.dailySnapshot.tokensModels != nil {
+				models = make(map[string]int64, len(entry.dailySnapshot.tokensModels))
+				for model, values := range entry.dailySnapshot.tokensModels {
+					models[model] = values[i]
+				}
+			}
+			residual, accepted := attribution.snapshot(entry.dailySnapshot.tokensTotal[i], models, tokensComplete)
+			if !accepted || !inWindow(entry.at) {
+				continue
+			}
+			for model, value := range residual {
+				var usage SessionUsage
+				switch i {
+				case dailyTokenInput:
+					usage.InputTokens = value
+				case dailyTokenCacheRead:
+					usage.CacheReadTokens = value
+				case dailyTokenCacheWrite:
+					usage.CacheWriteTokens = value
+				case dailyTokenOutput:
+					usage.OutputTokens = value
+				}
+				add(localDate(entry.at), model, usage)
 			}
 		}
 	}

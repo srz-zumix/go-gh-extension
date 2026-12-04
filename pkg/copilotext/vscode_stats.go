@@ -614,12 +614,13 @@ func CollectVSCodeStats(opts VSCodeStatsOptions) (*VSCodeStats, error) {
 							var fields struct {
 								Input  *int64 `json:"inputTokens"`
 								Output *int64 `json:"outputTokens"`
+								Cached *int64 `json:"cachedTokens"`
 								AIU    *int64 `json:"copilotUsageNanoAiu"`
 							}
 							if err := json.Unmarshal(ev.Attrs, &fields); err != nil {
 								return fmt.Errorf("decode vscode daily usage attributes: %w", err)
 							}
-							if fields.Input == nil || fields.Output == nil || fields.AIU == nil {
+							if fields.Input == nil || fields.Output == nil || fields.Cached == nil || fields.AIU == nil {
 								logDailyIncomplete[logPath][date][a.Model] = true
 							}
 						}

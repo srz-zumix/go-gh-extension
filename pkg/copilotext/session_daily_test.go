@@ -133,3 +133,30 @@ func TestDailyUsageReconcilesCompleteSnapshotResiduals(t *testing.T) {
 		t.Fatalf("model usage = %+v, want AIU 3, 15 tokens, and 1 request", model)
 	}
 }
+
+func TestDailyUsageKeepsSnapshotResidualTokenCategories(t *testing.T) {
+	old := time.Local
+	time.Local = time.UTC
+	t.Cleanup(func() { time.Local = old })
+	root := t.TempDir()
+	events := `{"type":"session.usage_checkpoint","timestamp":"2030-01-01T23:00:00Z","data":{"totalNanoAiu":1000000000,"tokenDetails":{"input":{"tokenCount":100},"cache_read":{"tokenCount":0},"cache_write":{"tokenCount":0},"output":{"tokenCount":0}},"modelMetrics":{"model-a":{"requests":{"count":0,"cost":0},"totalNanoAiu":1000000000,"tokenDetails":{"input":{"tokenCount":100},"cache_read":{"tokenCount":0},"cache_write":{"tokenCount":0},"output":{"tokenCount":0}}}}}}
+{"type":"session.shutdown","timestamp":"2030-01-02T23:00:00Z","data":{"totalNanoAiu":1000000000,"tokenDetails":{"input":{"tokenCount":100},"cache_read":{"tokenCount":2},"cache_write":{"tokenCount":0},"output":{"tokenCount":5}},"modelMetrics":{"model-a":{"requests":{"count":1,"cost":0},"totalNanoAiu":1000000000,"tokenDetails":{"input":{"tokenCount":100},"cache_read":{"tokenCount":2},"cache_write":{"tokenCount":0},"output":{"tokenCount":5}}}}}}
+`
+	writeSessionDir(t, root, "session-a", "id: session-a\ncwd: /repo/a\n", events)
+	stats, err := CollectPermissionStats(PermissionStatsOptions{
+		Root: root, IncludeDailyUsage: true,
+		Since: time.Date(2030, 1, 2, 0, 0, 0, 0, time.UTC),
+		Until: time.Date(2030, 1, 3, 0, 0, 0, 0, time.UTC),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	days := stats.DailyUsage.Days
+	if len(days) != 1 || len(days[0].ByModel) != 1 {
+		t.Fatalf("daily usage = %+v", stats.DailyUsage)
+	}
+	model := days[0].ByModel[0]
+	if model.InputTokens != 0 || model.CacheReadTokens != 2 || model.OutputTokens != 5 {
+		t.Fatalf("model usage = %+v, want 0 input, 2 cache read, and 5 output tokens", model)
+	}
+}

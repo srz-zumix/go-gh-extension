@@ -149,9 +149,33 @@ type usageEntry struct {
 
 type dailyRecordMetrics struct {
 	aiuNano        int64
-	tokens         int64
+	tokens         dailyTokenValues
 	aiuComplete    bool
 	tokensComplete bool
+}
+
+// dailyTokenValues holds token counts per category (input, cache read, cache write, output)
+// so that snapshot residuals can be attributed without losing the token category.
+type dailyTokenValues [4]int64
+
+const (
+	dailyTokenInput = iota
+	dailyTokenCacheRead
+	dailyTokenCacheWrite
+	dailyTokenOutput
+)
+
+var dailyTokenTypes = [4]string{"input", "cache_read", "cache_write", "output"}
+
+func newDailyTokenValues(values ...*int64) (dailyTokenValues, bool) {
+	var result dailyTokenValues
+	for i, value := range values {
+		if value == nil || *value < 0 {
+			return dailyTokenValues{}, false
+		}
+		result[i] = *value
+	}
+	return result, true
 }
 
 type dailySnapshotMetrics struct {
@@ -160,8 +184,8 @@ type dailySnapshotMetrics struct {
 	aiuModels       map[string]int64
 	aiuComplete     bool
 	tokensPresent   bool
-	tokensTotal     int64
-	tokensModels    map[string]int64
+	tokensTotal     dailyTokenValues
+	tokensModels    map[string]dailyTokenValues
 	tokensComplete  bool
 }
 
@@ -217,13 +241,8 @@ func dailyUsageRecordMetrics(raw json.RawMessage) dailyRecordMetrics {
 			}
 		}
 		if complete {
-			for _, tokenType := range []string{"input", "cache_read", "cache_write", "output"} {
-				value, ok := addDailyValue(result.tokens, totals[tokenType])
-				if !ok {
-					complete = false
-					break
-				}
-				result.tokens = value
+			for i, tokenType := range dailyTokenTypes {
+				result.tokens[i] = totals[tokenType]
 			}
 		}
 		result.tokensComplete = complete
@@ -237,11 +256,12 @@ func dailyUsageRecordMetrics(raw json.RawMessage) dailyRecordMetrics {
 		*data.Usage.CacheWrite > *data.Usage.Input-*data.Usage.CacheRead {
 		return result
 	}
-	result.tokens, result.tokensComplete = addDailyValue(*data.Usage.Input, *data.Usage.Output)
+	result.tokens, result.tokensComplete = newDailyTokenValues(
+		data.Usage.Input, data.Usage.CacheRead, data.Usage.CacheWrite, data.Usage.Output)
 	return result
 }
 
-func dailyTokenDetails(raw json.RawMessage) (int64, bool) {
+func dailyTokenDetails(raw json.RawMessage) (dailyTokenValues, bool) {
 	var details struct {
 		Input struct {
 			TokenCount *int64 `json:"tokenCount"`
@@ -257,27 +277,15 @@ func dailyTokenDetails(raw json.RawMessage) (int64, bool) {
 		} `json:"output"`
 	}
 	if len(raw) == 0 || string(raw) == "null" || json.Unmarshal(raw, &details) != nil {
-		return 0, false
+		return dailyTokenValues{}, false
 	}
-	values := []*int64{
+	return newDailyTokenValues(
 		details.Input.TokenCount, details.CacheRead.TokenCount,
 		details.CacheWrite.TokenCount, details.Output.TokenCount,
-	}
-	var total int64
-	for _, value := range values {
-		if value == nil || *value < 0 {
-			return 0, false
-		}
-		var ok bool
-		total, ok = addDailyValue(total, *value)
-		if !ok {
-			return 0, false
-		}
-	}
-	return total, true
+	)
 }
 
-func dailySnapshotTokenValue(tokenDetails, usage json.RawMessage) (int64, bool, bool) {
+func dailySnapshotTokenValue(tokenDetails, usage json.RawMessage) (dailyTokenValues, bool, bool) {
 	if len(tokenDetails) > 0 && string(tokenDetails) != "null" {
 		value, complete := dailyTokenDetails(tokenDetails)
 		return value, true, complete
@@ -289,26 +297,14 @@ func dailySnapshotTokenValue(tokenDetails, usage json.RawMessage) (int64, bool, 
 		Output     *int64 `json:"outputTokens"`
 	}
 	if len(usage) == 0 || string(usage) == "null" || json.Unmarshal(usage, &fields) != nil {
-		return 0, false, false
+		return dailyTokenValues{}, false, false
 	}
 	present := fields.Input != nil || fields.CacheRead != nil || fields.CacheWrite != nil || fields.Output != nil
 	if !present {
-		return 0, false, false
+		return dailyTokenValues{}, false, false
 	}
-	if fields.Input == nil || fields.CacheRead == nil || fields.CacheWrite == nil || fields.Output == nil ||
-		*fields.Input < 0 || *fields.CacheRead < 0 || *fields.CacheWrite < 0 || *fields.Output < 0 {
-		return 0, true, false
-	}
-	values := []int64{*fields.Input, *fields.CacheRead, *fields.CacheWrite, *fields.Output}
-	var total int64
-	for _, value := range values {
-		var ok bool
-		total, ok = addDailyValue(total, value)
-		if !ok {
-			return 0, true, false
-		}
-	}
-	return total, true, true
+	values, complete := newDailyTokenValues(fields.Input, fields.CacheRead, fields.CacheWrite, fields.Output)
+	return values, true, complete
 }
 
 func dailySnapshotMetricValues(raw json.RawMessage) dailySnapshotMetrics {
@@ -320,7 +316,7 @@ func dailySnapshotMetricValues(raw json.RawMessage) dailySnapshotMetrics {
 	if json.Unmarshal(raw, &data) != nil {
 		return dailySnapshotMetrics{}
 	}
-	result := dailySnapshotMetrics{aiuModels: make(map[string]int64), tokensModels: make(map[string]int64)}
+	result := dailySnapshotMetrics{aiuModels: make(map[string]int64), tokensModels: make(map[string]dailyTokenValues)}
 	if data.AIU != nil {
 		result.aiuTotalPresent = true
 		result.aiuTotal = *data.AIU
