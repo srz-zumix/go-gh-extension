@@ -16,8 +16,10 @@ import (
 )
 
 type Renderer struct {
-	IO       *iostreams.IOStreams
-	Color    bool
+	IO    *iostreams.IOStreams
+	Color bool
+	// Markdown switches every table rendered by this Renderer to Markdown output.
+	Markdown bool
 	exporter cmdutil.Exporter
 }
 
@@ -115,6 +117,7 @@ func (r *Renderer) WriteError(err error) {
 }
 
 // NewTableWriter creates a TableWriter with the given column headers.
+// The table is rendered as Markdown when r.Markdown is true.
 func (r *Renderer) NewTableWriter(header []string) *TableWriter {
 	return r.newTableWriter(header)
 }
