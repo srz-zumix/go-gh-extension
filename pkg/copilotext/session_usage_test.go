@@ -315,7 +315,7 @@ func TestSessionUsageWithinInterval(t *testing.T) {
 		"2026-01-01T01:00:00Z", "2026-01-01T03:00:00Z", 1)
 	dir := writeSessionDir(t, t.TempDir(), "session-a", "", early+completeUsageShutdown+late)
 	since := time.Date(2026, 1, 1, 2, 30, 0, 0, time.UTC)
-	u, err := readSessionActivity(Session{ID: "session-a", Dir: dir}, since, time.Time{})
+	u, err := readSessionActivity(Session{ID: "session-a", Dir: dir}, since, time.Time{}, false)
 	if err != nil || !u.usageFound {
 		t.Fatalf("readSessionActivity() found=%v error=%v", u.usageFound, err)
 	}
@@ -324,7 +324,7 @@ func TestSessionUsageWithinInterval(t *testing.T) {
 		t.Fatalf("usage since %v = %+v, want only the late record", since, u.usage)
 	}
 	until := time.Date(2026, 1, 1, 0, 30, 0, 0, time.UTC)
-	if u, err := readSessionActivity(Session{ID: "session-a", Dir: dir}, time.Time{}, until); err != nil || u.usageFound {
+	if u, err := readSessionActivity(Session{ID: "session-a", Dir: dir}, time.Time{}, until, false); err != nil || u.usageFound {
 		t.Fatalf("readSessionActivity() until %v found=%v error=%v, want not found", until, u.usageFound, err)
 	}
 }

@@ -502,18 +502,19 @@ func (data rawSessionShutdown) sessionUsage(at time.Time) SessionUsage {
 }
 
 type sessionActivity struct {
-	permissions []PermissionRecord
-	usage       SessionUsage
-	usageFound  bool
-	questions   []questionRecord
-	executions  []toolExecutionRecord
+	permissions    []PermissionRecord
+	usage          SessionUsage
+	usageFound     bool
+	usageCollector *usageCollector
+	questions      []questionRecord
+	executions     []toolExecutionRecord
 }
 
 // readSessionActivity gathers permission, usage, and question accounting in one scan.
 // Usage is restricted to since <= At < until (zero bounds are open).
-func readSessionActivity(s Session, since, until time.Time) (sessionActivity, error) {
+func readSessionActivity(s Session, since, until time.Time, daily bool) (sessionActivity, error) {
 	pc := newPermissionCollector(s)
-	uc := &usageCollector{session: s}
+	uc := &usageCollector{session: s, daily: daily}
 	qc := newQuestionCollector(s)
 	ec := newToolExecutionCollector(s)
 	err := scanSessionEvents(s, func(ev rawEvent) {
@@ -533,6 +534,7 @@ func readSessionActivity(s Session, since, until time.Time) (sessionActivity, er
 	}
 	return sessionActivity{
 		permissions: permissions, usage: usage, usageFound: found,
-		questions: qc.records(), executions: ec.records(),
+		usageCollector: uc,
+		questions:      qc.records(), executions: ec.records(),
 	}, nil
 }

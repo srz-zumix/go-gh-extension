@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"testing"
 
 	"github.com/google/go-github/v93/github"
@@ -300,6 +301,7 @@ func TestGetUsageSummary(t *testing.T) {
 							assert.Empty(t, r.URL.Query().Get(k), "query %q", k)
 						}
 					}
+
 					return http.StatusOK, `{"timePeriod":{"year":2025,"month":3},"organization":"example","usageItems":[{"product":"actions","sku":"actions_linux","unitType":"minutes","pricePerUnit":0.008,"netQuantity":100,"netAmount":0.8}]}`
 				})
 				summary, err := tc.call(client, opts)
@@ -332,6 +334,303 @@ func TestGetUsageSummary(t *testing.T) {
 				require.Error(t, err)
 				assert.Nil(t, summary)
 				assert.IsType(t, &github.ErrorResponse{}, err)
+			})
+		})
+	}
+}
+
+func TestGetAICreditUsage(t *testing.T) {
+	orgOpts := &AICreditUsageOptions{
+		Year: github.Ptr(2031), Month: github.Ptr(2), Day: github.Ptr(9),
+		User: github.Ptr("fixture-user"), Model: github.Ptr("fixture-model"), Product: github.Ptr("fixture-product"),
+	}
+	userOpts := &AICreditUsageOptions{
+		Year: github.Ptr(2031), Month: github.Ptr(2), Day: github.Ptr(9),
+		Model: github.Ptr("fixture-model"), Product: github.Ptr("fixture-product"),
+	}
+	enterpriseOpts := &EnterpriseAICreditUsageOptions{
+		EnterpriseUsageReportOptions: github.EnterpriseUsageReportOptions{
+			Year: 2031, Month: 2, Day: 9, CostCenterID: "11111111-2222-4333-8444-555555555555",
+		},
+		Organization: "fixture-org",
+		User:         "fixture-user",
+		Model:        "fixture-model",
+		Product:      "fixture-product",
+	}
+	tests := []struct {
+		name     string
+		path     string
+		identity string
+		query    url.Values
+		call     func(*GitHubClient, bool) (*AICreditUsageReport, error)
+	}{
+		{
+			name:     "organization",
+			path:     "/organizations/fixture-org/settings/billing/ai_credit/usage",
+			identity: `"organization":"fixture-org",`,
+			query: url.Values{
+				"year": {"2031"}, "month": {"2"}, "day": {"9"}, "user": {"fixture-user"},
+				"model": {"fixture-model"}, "product": {"fixture-product"},
+			},
+			call: func(g *GitHubClient, withOptions bool) (*AICreditUsageReport, error) {
+				var opts *AICreditUsageOptions
+				if withOptions {
+					opts = orgOpts
+				}
+				return g.GetOrgAICreditUsage(t.Context(), "fixture-org", opts)
+			},
+		},
+		{
+			name:     "user",
+			path:     "/users/fixture-user/settings/billing/ai_credit/usage",
+			identity: `"user":"fixture-user",`,
+			query: url.Values{
+				"year": {"2031"}, "month": {"2"}, "day": {"9"},
+				"model": {"fixture-model"}, "product": {"fixture-product"},
+			},
+			call: func(g *GitHubClient, withOptions bool) (*AICreditUsageReport, error) {
+				var opts *AICreditUsageOptions
+				if withOptions {
+					opts = userOpts
+				}
+				return g.GetUserAICreditUsage(t.Context(), "fixture-user", opts)
+			},
+		},
+		{
+			name:     "enterprise",
+			path:     "/enterprises/fixture-enterprise/settings/billing/ai_credit/usage",
+			identity: `"enterprise":"fixture-enterprise","organization":"fixture-org","user":"fixture-user","costCenter":{"id":"11111111-2222-4333-8444-555555555555","name":"Fixture Cost Center"},`,
+			query: url.Values{
+				"year": {"2031"}, "month": {"2"}, "day": {"9"}, "cost_center_id": {"11111111-2222-4333-8444-555555555555"},
+				"organization": {"fixture-org"}, "user": {"fixture-user"},
+				"model": {"fixture-model"}, "product": {"fixture-product"},
+			},
+			call: func(g *GitHubClient, withOptions bool) (*AICreditUsageReport, error) {
+				var opts *EnterpriseAICreditUsageOptions
+				if withOptions {
+					opts = enterpriseOpts
+				}
+				return g.GetEnterpriseAICreditUsage(t.Context(), "fixture-enterprise", opts)
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			for _, withOptions := range []bool{false, true} {
+				t.Run(fmt.Sprintf("options=%v", withOptions), func(t *testing.T) {
+					g := newStubClient(t, func(r *http.Request) (int, string) {
+						assert.Equal(t, http.MethodGet, r.Method)
+						assert.Equal(t, tt.path, r.URL.Path)
+						if withOptions {
+							assert.Equal(t, tt.query, r.URL.Query())
+						} else {
+							assert.Empty(t, r.URL.RawQuery)
+						}
+						return http.StatusOK, `{` + tt.identity + `"timePeriod":{"year":2031,"month":2},"product":"fixture-product","model":"fixture-model","usageItems":[{"product":"fixture-product","model":"fixture-model","unitType":"ai-credits","grossQuantity":12.75,"netAmount":0.04,"tokenInput":1000,"tokenOutput":0,"tokenImageInput":3,"tokenImageOutput":4,"tokenCacheRead":5,"tokenCacheWrite":6},{"product":"fixture-product"}]}`
+					})
+					report, err := tt.call(g, withOptions)
+					require.NoError(t, err)
+					require.NotNil(t, report)
+					assert.Equal(t, 2031, report.TimePeriod.Year)
+					require.NotNil(t, report.TimePeriod.Month)
+					assert.Equal(t, 2, *report.TimePeriod.Month)
+					require.NotNil(t, report.Product)
+					assert.Equal(t, "fixture-product", *report.Product)
+					require.NotNil(t, report.Model)
+					assert.Equal(t, "fixture-model", *report.Model)
+					switch tt.name {
+					case "organization":
+						require.NotNil(t, report.Organization)
+						assert.Equal(t, "fixture-org", *report.Organization)
+						assert.Nil(t, report.Enterprise)
+					case "user":
+						require.NotNil(t, report.User)
+						assert.Equal(t, "fixture-user", *report.User)
+						assert.Nil(t, report.Organization)
+					case "enterprise":
+						require.NotNil(t, report.Enterprise)
+						assert.Equal(t, "fixture-enterprise", *report.Enterprise)
+						require.NotNil(t, report.CostCenter)
+						assert.Equal(t, "11111111-2222-4333-8444-555555555555", report.CostCenter.ID)
+					}
+					require.Len(t, report.UsageItems, 2)
+					item := report.UsageItems[0]
+					require.NotNil(t, item)
+					assert.InDelta(t, 12.75, item.GrossQuantity, 1e-9)
+					assert.InDelta(t, 0.04, item.NetAmount, 1e-9)
+					for _, token := range []struct {
+						name  string
+						value *int64
+						want  int64
+					}{
+						{"input", item.TokenInput, 1000},
+						{"output", item.TokenOutput, 0},
+						{"image input", item.TokenImageInput, 3},
+						{"image output", item.TokenImageOutput, 4},
+						{"cache read", item.TokenCacheRead, 5},
+						{"cache write", item.TokenCacheWrite, 6},
+					} {
+						require.NotNil(t, token.value, token.name)
+						assert.Equal(t, token.want, *token.value, token.name)
+					}
+					require.NotNil(t, report.UsageItems[1])
+					assert.Nil(t, report.UsageItems[1].TokenInput)
+					assert.Nil(t, report.UsageItems[1].TokenOutput)
+					assert.Nil(t, report.UsageItems[1].TokenImageInput)
+					assert.Nil(t, report.UsageItems[1].TokenImageOutput)
+					assert.Nil(t, report.UsageItems[1].TokenCacheRead)
+					assert.Nil(t, report.UsageItems[1].TokenCacheWrite)
+				})
+			}
+
+			t.Run("api error", func(t *testing.T) {
+				g := newStubClient(t, func(*http.Request) (int, string) {
+					return http.StatusForbidden, `{"message":"forbidden"}`
+				})
+				result, err := tt.call(g, true)
+				require.Error(t, err)
+				assert.IsType(t, &github.ErrorResponse{}, err)
+				assert.Nil(t, result)
+			})
+
+			t.Run("invalid response", func(t *testing.T) {
+				g := newStubClient(t, func(*http.Request) (int, string) {
+					return http.StatusOK, `{"usageItems":[{"tokenInput":"invalid"}]}`
+				})
+				result, err := tt.call(g, true)
+				require.Error(t, err)
+				assert.Nil(t, result)
+			})
+		})
+	}
+}
+
+func TestListBillingBudgets(t *testing.T) {
+	opts := &BillingBudgetOptions{
+		Scope: "user", User: "fixture-user",
+		ListOptions: github.ListOptions{Page: 2, PerPage: 3},
+	}
+	tests := []struct {
+		name string
+		path string
+		call func(*GitHubClient, *BillingBudgetOptions) (*BillingBudgets, error)
+	}{
+		{
+			name: "organization",
+			path: "/organizations/fixture-org/settings/billing/budgets",
+			call: func(g *GitHubClient, opts *BillingBudgetOptions) (*BillingBudgets, error) {
+				return g.ListOrgBillingBudgets(t.Context(), "fixture-org", opts)
+			},
+		},
+		{
+			name: "enterprise",
+			path: "/enterprises/fixture-enterprise/settings/billing/budgets",
+			call: func(g *GitHubClient, opts *BillingBudgetOptions) (*BillingBudgets, error) {
+				return g.ListEnterpriseBillingBudgets(t.Context(), "fixture-enterprise", opts)
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Run("page with effective budget", func(t *testing.T) {
+				g := newStubClient(t, func(r *http.Request) (int, string) {
+					assert.Equal(t, http.MethodGet, r.Method)
+					assert.Equal(t, tt.path, r.URL.Path)
+					assert.Equal(t, url.Values{
+						"scope": {"user"}, "user": {"fixture-user"}, "page": {"2"}, "per_page": {"3"},
+					}, r.URL.Query())
+					return http.StatusOK, `{
+											"budgets":[
+												{"id":"fixture-budget","budget_type":"BundlePricing","budget_product_sku":"ai_credits","budget_scope":"user","user":"fixture-user","budget_amount":30,"consumed_amount":4.25,"prevent_further_usage":true,"expires_at":"2031-02-28","budget_alerting":{"will_alert":false,"alert_recipients":[]}},
+												{"id":"fixture-zero","budget_scope":"multi_user_customer","budget_amount":0,"consumed_amount":0,"expires_at":null},
+												{"id":"fixture-unknown"}
+											],
+											"user":"fixture-user",
+											"effective_budget":{"id":"fixture-budget","budget_amount":30,"consumed_amount":4.25},
+											"has_next_page":true,
+											"total_count":8
+										}`
+				})
+				result, err := tt.call(g, opts)
+				require.NoError(t, err)
+				require.NotNil(t, result)
+				require.Len(t, result.Budgets, 3)
+				budget := result.Budgets[0]
+				require.NotNil(t, budget)
+				assert.Equal(t, "fixture-budget", budget.GetID())
+				assert.Equal(t, "BundlePricing", budget.GetBudgetType())
+				assert.Equal(t, "ai_credits", budget.GetBudgetProductSKU())
+				assert.Equal(t, "user", budget.GetBudgetScope())
+				assert.Equal(t, 30, budget.GetBudgetAmount())
+				assert.True(t, budget.GetPreventFurtherUsage())
+				require.NotNil(t, budget.User)
+				assert.Equal(t, "fixture-user", *budget.User)
+				require.NotNil(t, budget.ConsumedAmount)
+				assert.InDelta(t, 4.25, *budget.ConsumedAmount, 1e-9)
+				require.NotNil(t, budget.ExpiresAt)
+				assert.Equal(t, "2031-02-28", *budget.ExpiresAt)
+				require.NotNil(t, budget.BudgetAlerting)
+				assert.False(t, budget.BudgetAlerting.GetWillAlert())
+				assert.Equal(t, "multi_user_customer", result.Budgets[1].GetBudgetScope())
+				require.NotNil(t, result.Budgets[1].ConsumedAmount)
+				assert.Zero(t, *result.Budgets[1].ConsumedAmount)
+				assert.Nil(t, result.Budgets[1].ExpiresAt)
+				assert.Nil(t, result.Budgets[2].ConsumedAmount)
+				assert.Nil(t, result.Budgets[2].ExpiresAt)
+				require.NotNil(t, result.User)
+				assert.Equal(t, "fixture-user", *result.User)
+				require.NotNil(t, result.EffectiveBudget)
+				assert.Equal(t, BillingEffectiveBudget{ID: "fixture-budget", BudgetAmount: 30, ConsumedAmount: 4.25}, *result.EffectiveBudget)
+				require.NotNil(t, result.HasNextPage)
+				assert.True(t, *result.HasNextPage)
+				require.NotNil(t, result.TotalCount)
+				assert.Equal(t, 8, *result.TotalCount)
+			})
+
+			t.Run("nil options and omitted metadata", func(t *testing.T) {
+				g := newStubClient(t, func(r *http.Request) (int, string) {
+					assert.Empty(t, r.URL.RawQuery)
+					return http.StatusOK, `{"budgets":[]}`
+				})
+				result, err := tt.call(g, nil)
+				require.NoError(t, err)
+				require.NotNil(t, result)
+				assert.Empty(t, result.Budgets)
+				assert.Nil(t, result.EffectiveBudget)
+				assert.Nil(t, result.HasNextPage)
+				assert.Nil(t, result.TotalCount)
+			})
+
+			t.Run("last page", func(t *testing.T) {
+				g := newStubClient(t, func(*http.Request) (int, string) {
+					return http.StatusOK, `{"budgets":[],"has_next_page":false}`
+				})
+				result, err := tt.call(g, opts)
+				require.NoError(t, err)
+				require.NotNil(t, result)
+				require.NotNil(t, result.HasNextPage)
+				assert.False(t, *result.HasNextPage)
+			})
+
+			t.Run("api error", func(t *testing.T) {
+				g := newStubClient(t, func(*http.Request) (int, string) {
+					return http.StatusForbidden, `{"message":"forbidden"}`
+				})
+				result, err := tt.call(g, opts)
+				require.Error(t, err)
+				assert.IsType(t, &github.ErrorResponse{}, err)
+				assert.Nil(t, result)
+			})
+
+			t.Run("invalid response", func(t *testing.T) {
+				g := newStubClient(t, func(*http.Request) (int, string) {
+					return http.StatusOK, `{"budgets":[{"budget_amount":"invalid"}]}`
+				})
+				result, err := tt.call(g, opts)
+				require.Error(t, err)
+				assert.Nil(t, result)
 			})
 		})
 	}

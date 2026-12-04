@@ -6,6 +6,8 @@ package client
 import (
 	"context"
 	"fmt"
+	"net/http"
+	"net/url"
 
 	"github.com/google/go-github/v93/github"
 )
@@ -68,6 +70,65 @@ type BillingUsageSummary struct {
 	SKU          *string                       `json:"sku,omitempty"`
 	CostCenter   *github.BillingCostCenter     `json:"costCenter,omitempty"`
 	UsageItems   []*BillingUsageSummaryItem    `json:"usageItems"`
+}
+
+// AICreditUsageOptions filters organization or personal AI credit usage.
+// The User filter is supported by the organization endpoint only.
+type AICreditUsageOptions = github.PremiumRequestUsageReportOptions
+
+// EnterpriseAICreditUsageOptions filters enterprise AI credit usage.
+type EnterpriseAICreditUsageOptions = github.EnterprisePremiumRequestUsageReportOptions
+
+// AICreditUsageItem extends a billing usage line with token details missing from go-github.
+type AICreditUsageItem struct {
+	github.PremiumRequestUsageItem
+	TokenInput       *int64 `json:"tokenInput,omitempty"`
+	TokenOutput      *int64 `json:"tokenOutput,omitempty"`
+	TokenImageInput  *int64 `json:"tokenImageInput,omitempty"`
+	TokenImageOutput *int64 `json:"tokenImageOutput,omitempty"`
+	TokenCacheRead   *int64 `json:"tokenCacheRead,omitempty"`
+	TokenCacheWrite  *int64 `json:"tokenCacheWrite,omitempty"`
+}
+
+// AICreditUsageReport is the AI credit usage of an organization, user or enterprise.
+type AICreditUsageReport struct {
+	TimePeriod   github.PremiumRequestUsageTimePeriod `json:"timePeriod"`
+	Enterprise   *string                              `json:"enterprise,omitempty"`
+	Organization *string                              `json:"organization,omitempty"`
+	User         *string                              `json:"user,omitempty"`
+	Product      *string                              `json:"product,omitempty"`
+	Model        *string                              `json:"model,omitempty"`
+	CostCenter   *github.BillingCostCenter            `json:"costCenter,omitempty"`
+	UsageItems   []*AICreditUsageItem                 `json:"usageItems"`
+}
+
+// BillingBudgetOptions selects a page and filters of organization or enterprise budgets.
+type BillingBudgetOptions = github.EnterpriseListBudgetsOptions
+
+// BillingBudget is a configured budget, including fields not yet exposed by go-github.
+// Amounts are in USD; the scope determines whether included usage or only paid usage is limited.
+// For AI credits, check BudgetProductSKU for "ai_credits" and PreventFurtherUsage for enforcement.
+type BillingBudget struct {
+	github.EnterpriseBudget
+	User           *string  `json:"user,omitempty"`
+	ConsumedAmount *float64 `json:"consumed_amount,omitempty"`
+	ExpiresAt      *string  `json:"expires_at,omitempty"`
+}
+
+// BillingEffectiveBudget is the effective budget returned for a user, in USD.
+type BillingEffectiveBudget struct {
+	ID             string  `json:"id"`
+	BudgetAmount   int     `json:"budget_amount"`
+	ConsumedAmount float64 `json:"consumed_amount"`
+}
+
+// BillingBudgets is one page of configured budgets, not the included AI credit allowance.
+type BillingBudgets struct {
+	Budgets         []*BillingBudget        `json:"budgets"`
+	User            *string                 `json:"user,omitempty"`
+	EffectiveBudget *BillingEffectiveBudget `json:"effective_budget,omitempty"`
+	HasNextPage     *bool                   `json:"has_next_page,omitempty"`
+	TotalCount      *int                    `json:"total_count,omitempty"`
 }
 
 func (o *BillingUsageOptions) toUsageReportOptions() *github.UsageReportOptions {
@@ -208,4 +269,60 @@ func (g *GitHubClient) getUsageSummary(ctx context.Context, path string, opts *B
 		return nil, err
 	}
 	return summary, nil
+}
+
+// GetOrgAICreditUsage gets the AI credit usage billed to an organization.
+func (g *GitHubClient) GetOrgAICreditUsage(ctx context.Context, org string, opts *AICreditUsageOptions) (*AICreditUsageReport, error) {
+	path := fmt.Sprintf("organizations/%s/settings/billing/ai_credit/usage", url.PathEscape(org))
+	return g.getAICreditUsage(ctx, path, opts)
+}
+
+// GetUserAICreditUsage gets the AI credit usage billed directly to a user.
+func (g *GitHubClient) GetUserAICreditUsage(ctx context.Context, user string, opts *AICreditUsageOptions) (*AICreditUsageReport, error) {
+	path := fmt.Sprintf("users/%s/settings/billing/ai_credit/usage", url.PathEscape(user))
+	return g.getAICreditUsage(ctx, path, opts)
+}
+
+// GetEnterpriseAICreditUsage gets the AI credit usage billed to an enterprise.
+func (g *GitHubClient) GetEnterpriseAICreditUsage(ctx context.Context, enterprise string, opts *EnterpriseAICreditUsageOptions) (*AICreditUsageReport, error) {
+	path := fmt.Sprintf("enterprises/%s/settings/billing/ai_credit/usage", url.PathEscape(enterprise))
+	return g.getAICreditUsage(ctx, path, opts)
+}
+
+func (g *GitHubClient) getAICreditUsage(ctx context.Context, path string, opts any) (*AICreditUsageReport, error) {
+	path, err := addOptions(path, opts)
+	if err != nil {
+		return nil, err
+	}
+	var report *AICreditUsageReport
+	if err := g.doJSON(ctx, http.MethodGet, path, nil, &report); err != nil {
+		return nil, err
+	}
+	return report, nil
+}
+
+// ListOrgBillingBudgets gets one page of configured budgets for an organization.
+// Inspect HasNextPage and set opts.Page to retrieve later pages.
+func (g *GitHubClient) ListOrgBillingBudgets(ctx context.Context, org string, opts *BillingBudgetOptions) (*BillingBudgets, error) {
+	path := fmt.Sprintf("organizations/%s/settings/billing/budgets", url.PathEscape(org))
+	return g.listBillingBudgets(ctx, path, opts)
+}
+
+// ListEnterpriseBillingBudgets gets one page of configured budgets for an enterprise.
+// Inspect HasNextPage and set opts.Page to retrieve later pages.
+func (g *GitHubClient) ListEnterpriseBillingBudgets(ctx context.Context, enterprise string, opts *BillingBudgetOptions) (*BillingBudgets, error) {
+	path := fmt.Sprintf("enterprises/%s/settings/billing/budgets", url.PathEscape(enterprise))
+	return g.listBillingBudgets(ctx, path, opts)
+}
+
+func (g *GitHubClient) listBillingBudgets(ctx context.Context, path string, opts *BillingBudgetOptions) (*BillingBudgets, error) {
+	path, err := addOptions(path, opts)
+	if err != nil {
+		return nil, err
+	}
+	var budgets *BillingBudgets
+	if err := g.doJSON(ctx, http.MethodGet, path, nil, &budgets); err != nil {
+		return nil, err
+	}
+	return budgets, nil
 }

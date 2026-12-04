@@ -135,8 +135,9 @@ type VSCodeStats struct {
 
 // VSCodeLogDataset contains normalized activity and invocation provenance, not raw events.
 type VSCodeLogDataset struct {
-	Version  int
-	Sessions []VSCodeSessionDetails
+	Version      int
+	DailyVersion int
+	Sessions     []VSCodeSessionDetails
 }
 
 // VSCodeSessionDetails identifies a parent chat and its independently countable logs.
@@ -155,15 +156,29 @@ type VSCodeAgentInvocation struct {
 
 // VSCodeLogStats records one log's own activity and all referencing agent names.
 type VSCodeLogStats struct {
-	ID            string
-	Main          bool
-	Agents        []string
-	Turns         int
-	LLMRequests   int
-	ToolCalls     int
-	ByTool        []VSCodeToolCount
-	ByModel       []VSCodeLogModelCount
-	UserQuestions *VSCodeQuestionStats
+	ID                 string
+	Main               bool
+	Agents             []string
+	Turns              int
+	LLMRequests        int
+	ToolCalls          int
+	ByTool             []VSCodeToolCount
+	ByModel            []VSCodeLogModelCount
+	Daily              []VSCodeLogDay
+	UntimedLLMRequests int
+	UserQuestions      *VSCodeQuestionStats
+}
+
+// VSCodeLogDay contains a log's model usage on one local calendar date.
+type VSCodeLogDay struct {
+	Date    string
+	ByModel []VSCodeLogDayModel
+}
+
+// VSCodeLogDayModel marks missing usage attributes rather than treating them as zero.
+type VSCodeLogDayModel struct {
+	VSCodeModelCount
+	Incomplete bool
 }
 
 // VSCodeLogModelCount retains positive TTFT samples for exact cross-log averaging.
@@ -434,7 +449,7 @@ func CollectVSCodeStats(opts VSCodeStatsOptions) (*VSCodeStats, error) {
 	questions := &AskUserStats{}
 	stats := &VSCodeStats{Since: opts.Since, Until: opts.Until, Scope: opts.Scope, Sandbox: &SandboxStats{}}
 	if opts.IncludeLogStats {
-		stats.LogDetails = &VSCodeLogDataset{Version: 1, Sessions: []VSCodeSessionDetails{}}
+		stats.LogDetails = &VSCodeLogDataset{Version: 1, DailyVersion: 1, Sessions: []VSCodeSessionDetails{}}
 	}
 
 	// chatSessions are written independently of debug logs, so discover them separately
@@ -475,6 +490,8 @@ func CollectVSCodeStats(opts VSCodeStatsOptions) (*VSCodeStats, error) {
 		detail := VSCodeSessionDetails{ID: s.ID, Workspace: s.Folder}
 		logDetails := make(map[string]*VSCodeLogStats)
 		logAggregators := make(map[string]*vscodeAggregator)
+		logDaily := make(map[string]map[string]*vscodeAggregator)
+		logDailyIncomplete := make(map[string]map[string]map[string]bool)
 		logQuestions := make(map[string]*AskUserStats)
 		getLogDetail := func(path string) *VSCodeLogStats {
 			if !opts.IncludeLogStats {
@@ -486,6 +503,8 @@ func CollectVSCodeStats(opts VSCodeStatsOptions) (*VSCodeStats, error) {
 			entry := &VSCodeLogStats{ID: filepath.Base(path), Main: path == s.LogPath, Agents: []string{}}
 			logDetails[path] = entry
 			logAggregators[path] = newVSCodeAggregator()
+			logDaily[path] = make(map[string]*vscodeAggregator)
+			logDailyIncomplete[path] = make(map[string]map[string]bool)
 			logQuestions[path] = &AskUserStats{}
 			detail.Logs = append(detail.Logs, entry)
 			return entry
@@ -581,6 +600,30 @@ func CollectVSCodeStats(opts VSCodeStatsOptions) (*VSCodeStats, error) {
 					if logDetail != nil {
 						logDetail.LLMRequests++
 						logAggregators[logPath].addModel(a.Model, a)
+						if ev.TS == 0 {
+							logDetail.UntimedLLMRequests++
+						} else {
+							date := ts.In(time.Local).Format("2006-01-02")
+							daily := logDaily[logPath][date]
+							if daily == nil {
+								daily = newVSCodeAggregator()
+								logDaily[logPath][date] = daily
+								logDailyIncomplete[logPath][date] = make(map[string]bool)
+							}
+							daily.addModel(a.Model, a)
+							var fields struct {
+								Input  *int64 `json:"inputTokens"`
+								Output *int64 `json:"outputTokens"`
+								Cached *int64 `json:"cachedTokens"`
+								AIU    *int64 `json:"copilotUsageNanoAiu"`
+							}
+							if err := json.Unmarshal(ev.Attrs, &fields); err != nil {
+								return fmt.Errorf("decode vscode daily usage attributes: %w", err)
+							}
+							if fields.Input == nil || fields.Output == nil || fields.Cached == nil || fields.AIU == nil {
+								logDailyIncomplete[logPath][date][a.Model] = true
+							}
+						}
 					}
 				case "child_session_ref":
 					var a vscodeChildSessionRefAttrs
@@ -649,6 +692,17 @@ func CollectVSCodeStats(opts VSCodeStatsOptions) (*VSCodeStats, error) {
 					la := logAggregators[path]
 					entry.ByTool = la.finishTools(0)
 					entry.ByModel = []VSCodeLogModelCount{}
+					entry.Daily = []VSCodeLogDay{}
+					for date, daily := range logDaily[path] {
+						day := VSCodeLogDay{Date: date, ByModel: []VSCodeLogDayModel{}}
+						for _, model := range daily.finishModels(0) {
+							day.ByModel = append(day.ByModel, VSCodeLogDayModel{
+								VSCodeModelCount: model, Incomplete: logDailyIncomplete[path][date][model.Key],
+							})
+						}
+						entry.Daily = append(entry.Daily, day)
+					}
+					sort.Slice(entry.Daily, func(i, j int) bool { return entry.Daily[i].Date < entry.Daily[j].Date })
 					q := logQuestions[path]
 					if q.Questions > 0 {
 						q.Sessions = 1
