@@ -256,8 +256,10 @@ func dailyUsageRecordMetrics(raw json.RawMessage) dailyRecordMetrics {
 		*data.Usage.CacheWrite > *data.Usage.Input-*data.Usage.CacheRead {
 		return result
 	}
+	// inputTokens includes cached tokens; subtract them to match rawUsageRecord.usage.
+	input := *data.Usage.Input - *data.Usage.CacheRead - *data.Usage.CacheWrite
 	result.tokens, result.tokensComplete = newDailyTokenValues(
-		data.Usage.Input, data.Usage.CacheRead, data.Usage.CacheWrite, data.Usage.Output)
+		&input, data.Usage.CacheRead, data.Usage.CacheWrite, data.Usage.Output)
 	return result
 }
 
