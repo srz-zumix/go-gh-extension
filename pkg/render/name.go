@@ -15,6 +15,7 @@ func getNames(items any) []string {
 }
 
 func (r *Renderer) RenderNames(items any) error {
+	r.warnMarkdownUnsupported()
 	names := getNames(items)
 	if r.exporter != nil {
 		return r.RenderExportedData(names)
@@ -30,6 +31,7 @@ func (r *Renderer) RenderNames(items any) error {
 
 // RenderNamesWithSeparator renders the names joined by the specified separator
 func (r *Renderer) RenderNamesWithSeparator(items any, sep string) error {
+	r.warnMarkdownUnsupported()
 	names := getNames(items)
 	if r.exporter != nil {
 		return r.RenderExportedData(names)
@@ -46,6 +48,7 @@ func (r *Renderer) RenderNamesWithSeparator(items any, sep string) error {
 // RenderVersionedNames renders versioned names (name@ref) for ActionReference slices.
 // For other types, falls back to RenderNames.
 func (r *Renderer) RenderVersionedNames(items any) error {
+	r.warnMarkdownUnsupported()
 	switch v := items.(type) {
 	case []parser.ActionReference:
 		names := make([]string, len(v))

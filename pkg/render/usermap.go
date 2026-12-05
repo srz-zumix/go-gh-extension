@@ -69,6 +69,7 @@ func (r *Renderer) RenderUserMappings(mappings []settings.UserMapping, headers [
 
 // RenderUserMappingsYAML renders user mappings as YAML to the renderer's output stream.
 func (r *Renderer) RenderUserMappingsYAML(mappings []settings.UserMapping) error {
+	r.warnMarkdownUnsupported()
 	data, err := settings.Marshal(mappings)
 	if err != nil {
 		return fmt.Errorf("failed to marshal user mappings: %w", err)

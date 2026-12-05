@@ -32,6 +32,7 @@ func (r *Renderer) RenderCodeSecurityConfigurations(configs []*github.CodeSecuri
 
 // RenderCodeSecurityConfiguration renders a single code security configuration in detail format.
 func (r *Renderer) RenderCodeSecurityConfiguration(c *github.CodeSecurityConfiguration) error {
+	r.warnMarkdownUnsupported()
 	if r.exporter != nil {
 		return r.RenderExportedData(c)
 	}
@@ -119,6 +120,7 @@ func (r *Renderer) RenderDefaultCodeSecurityConfigurations(defaults []*github.Co
 
 // RenderDefaultCodeSecurityConfiguration renders a single default configuration result in detail format.
 func (r *Renderer) RenderDefaultCodeSecurityConfiguration(d *github.CodeSecurityConfigurationWithDefaultForNewRepos) error {
+	r.warnMarkdownUnsupported()
 	if r.exporter != nil {
 		return r.RenderExportedData(d)
 	}
@@ -158,6 +160,7 @@ func (r *Renderer) RenderCodeSecurityConfigurationRepositories(attachments []*gi
 
 // RenderRepositoryCodeSecurityConfiguration renders the configuration attached to a repository in detail format.
 func (r *Renderer) RenderRepositoryCodeSecurityConfiguration(c *github.RepositoryCodeSecurityConfiguration) error {
+	r.warnMarkdownUnsupported()
 	if r.exporter != nil {
 		return r.RenderExportedData(c)
 	}

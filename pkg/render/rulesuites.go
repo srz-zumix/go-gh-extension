@@ -88,6 +88,7 @@ func (r *Renderer) RenderRuleSuites(ruleSuites []*client.RuleSuite, headers []st
 
 // RenderRuleSuiteDetail renders detailed information about a single rule suite
 func (r *Renderer) RenderRuleSuiteDetail(ruleSuite *client.RuleSuite) error {
+	r.warnMarkdownUnsupported()
 	if r.exporter != nil {
 		return r.RenderExportedData(ruleSuite)
 	}

@@ -33,6 +33,7 @@ func teamTree(node *gtree.Node, team gh.Team) *gtree.Node {
 }
 
 func (r *Renderer) RenderTeamTree(rootName string, team gh.Team) error {
+	r.warnMarkdownUnsupported()
 	if r.exporter != nil {
 		return r.RenderExportedData(team)
 	}

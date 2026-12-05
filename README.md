@@ -1,3 +1,63 @@
 # go-gh-extension
 
 Go library for the GitHub CLI extension
+
+## Table output
+
+Tables created by a `Renderer` use a text table by default. Set
+`RendererOptions.Format` to `render.FormatMarkdown` to switch every table
+rendered by that renderer, including the built-in `Render*` functions, to
+tablewriter's standard Markdown renderer. `NewRenderer` resolves the format
+into `Renderer.Markdown`, which can also be set directly, for example on a
+`StringRenderer`. Other `Format` values keep the text table:
+
+```go
+r := render.NewRenderer(render.RendererOptions{Format: render.FormatMarkdown})
+table := r.NewTableWriter([]string{"Name", "Detail"})
+table.Append([]string{"example", "First line\nSecond line"})
+if err := table.Render(); err != nil {
+    return err
+}
+```
+
+Import `github.com/srz-zumix/go-gh-extension/pkg/render` for this example.
+`RendererOptions.Exporter` selects structured output, such as JSON, instead.
+The `Renderer.Markdown` setting is read when a table is created. Markdown
+headers and rows escape HTML, backslashes, and pipes, and convert line endings
+to `<br>`. Caller-owned slices are not modified. Header case and empty columns
+are preserved, and automatic wrapping is disabled.
+
+`Configure` remains available for explicit formatting overrides. Re-enabling
+wrapping, truncation, or autoformatting can invalidate Markdown cell escaping.
+`Render` returns output errors, including short writes, even when the native
+Markdown renderer ignores them. The first such error is retained for the
+lifetime of the table; create a new table to retry after an output failure.
+`Append` continues to log and discard underlying append errors.
+
+Render functions without a Markdown representation, such as detail views,
+name lists, and DOT, draw.io, Mermaid, or tree graphs, keep their default
+format. When Markdown is enabled, the first such call on a renderer logs a
+warning that names the function. No warning is logged while an exporter is set.
+
+## Output format flags
+
+`cmdflags.AddRendererFormatFlags` registers `--format {json|markdown}`, `--jq`,
+and `--template`, and stores the selection in `render.RendererOptions`:
+
+```go
+var renderOptions render.RendererOptions
+cmd := &cobra.Command{
+    RunE: func(cmd *cobra.Command, args []string) error {
+        r := render.NewRenderer(renderOptions)
+        return r.RenderUserWithRole(users)
+    },
+}
+if err := cmdflags.AddRendererFormatFlags(cmd, &renderOptions); err != nil {
+    return err
+}
+```
+
+Without `--format`, output is a text table. `--format json` sets `Exporter`,
+and `--format markdown` sets `Format` to `render.FormatMarkdown`. `--jq` and `--template` are accepted
+only with `--format json`. The options are populated in `PreRunE`, so create
+the renderer in `RunE`.

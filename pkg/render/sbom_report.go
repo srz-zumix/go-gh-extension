@@ -9,6 +9,7 @@ import (
 
 // RenderSBOMReportGeneration renders the result of requesting an SBOM report generation.
 func (r *Renderer) RenderSBOMReportGeneration(result *client.SBOMReportGeneration) error {
+	r.warnMarkdownUnsupported()
 	if r.exporter != nil {
 		return r.RenderExportedData(result)
 	}

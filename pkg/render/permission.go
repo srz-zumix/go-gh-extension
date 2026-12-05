@@ -40,6 +40,7 @@ func getPermissions(v any) *github.RepositoryPermissions {
 }
 
 func (r *Renderer) RenderPermission(v any) error {
+	r.warnMarkdownUnsupported()
 	var permissions = getPermissions(v)
 
 	if r.exporter != nil {

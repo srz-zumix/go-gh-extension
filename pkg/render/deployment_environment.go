@@ -68,6 +68,7 @@ func (r *Renderer) RenderEnvironments(envs []*github.Environment, headers []stri
 // policies should contain the custom deployment branch policies when
 // DeploymentBranchPolicy.CustomBranchPolicies is true; pass nil otherwise.
 func (r *Renderer) RenderEnvironment(env *github.Environment, policies []*github.DeploymentBranchPolicy) error {
+	r.warnMarkdownUnsupported()
 	if r.exporter != nil {
 		return r.RenderExportedData(env)
 	}

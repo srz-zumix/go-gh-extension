@@ -5,6 +5,7 @@ import (
 
 	"github.com/cli/cli/v2/pkg/cmdutil"
 	"github.com/spf13/cobra"
+	"github.com/srz-zumix/go-gh-extension/pkg/render"
 )
 
 func TestOverrideFormatFlagOptions(t *testing.T) {
@@ -180,13 +181,12 @@ func TestSetupFormatFlagWithNonJSONFormats(t *testing.T) {
 				return nil
 			},
 		}
-		var exporter cmdutil.Exporter
-		var format string
+		var options render.RendererOptions
 
 		// AddFormatFlags first
-		cmdutil.AddFormatFlags(cmd, &exporter)
+		cmdutil.AddFormatFlags(cmd, &options.Exporter)
 		// Then setup with non-JSON formats
-		if err := SetupFormatFlagWithNonJSONFormats(cmd, &exporter, &format, "mermaid", []string{"mermaid"}); err != nil {
+		if err := SetupFormatFlagWithNonJSONFormats(cmd, &options, "mermaid", []string{"mermaid"}); err != nil {
 			t.Fatalf("SetupFormatFlagWithNonJSONFormats failed: %v", err)
 		}
 
@@ -214,11 +214,10 @@ func TestSetupFormatFlagWithNonJSONFormats(t *testing.T) {
 				return nil
 			},
 		}
-		var exporter cmdutil.Exporter
-		var format string
+		var options render.RendererOptions
 
-		cmdutil.AddFormatFlags(cmd, &exporter)
-		if err := SetupFormatFlagWithNonJSONFormats(cmd, &exporter, &format, "mermaid", []string{"mermaid"}); err != nil {
+		cmdutil.AddFormatFlags(cmd, &options.Exporter)
+		if err := SetupFormatFlagWithNonJSONFormats(cmd, &options, "mermaid", []string{"mermaid"}); err != nil {
 			t.Fatalf("SetupFormatFlagWithNonJSONFormats failed: %v", err)
 		}
 
@@ -228,8 +227,11 @@ func TestSetupFormatFlagWithNonJSONFormats(t *testing.T) {
 		}
 
 		// Exporter should be nil for mermaid format
-		if exporter != nil {
-			t.Errorf("exporter should be nil for mermaid format, got %v", exporter)
+		if options.Exporter != nil {
+			t.Errorf("exporter should be nil for mermaid format, got %v", options.Exporter)
+		}
+		if options.Format != "mermaid" {
+			t.Errorf("Format = %q, want %q", options.Format, "mermaid")
 		}
 	})
 
@@ -240,11 +242,10 @@ func TestSetupFormatFlagWithNonJSONFormats(t *testing.T) {
 				return nil
 			},
 		}
-		var exporter cmdutil.Exporter
-		var format string
+		var options render.RendererOptions
 
-		cmdutil.AddFormatFlags(cmd, &exporter)
-		if err := SetupFormatFlagWithNonJSONFormats(cmd, &exporter, &format, "mermaid", []string{"mermaid"}); err != nil {
+		cmdutil.AddFormatFlags(cmd, &options.Exporter)
+		if err := SetupFormatFlagWithNonJSONFormats(cmd, &options, "mermaid", []string{"mermaid"}); err != nil {
 			t.Fatalf("SetupFormatFlagWithNonJSONFormats failed: %v", err)
 		}
 
@@ -271,11 +272,10 @@ func TestSetupFormatFlagWithNonJSONFormats(t *testing.T) {
 				return nil
 			},
 		}
-		var exporter cmdutil.Exporter
-		var format string
+		var options render.RendererOptions
 
-		cmdutil.AddFormatFlags(cmd, &exporter)
-		if err := SetupFormatFlagWithNonJSONFormats(cmd, &exporter, &format, "mermaid", []string{"mermaid"}); err != nil {
+		cmdutil.AddFormatFlags(cmd, &options.Exporter)
+		if err := SetupFormatFlagWithNonJSONFormats(cmd, &options, "mermaid", []string{"mermaid"}); err != nil {
 			t.Fatalf("SetupFormatFlagWithNonJSONFormats failed: %v", err)
 		}
 
@@ -302,11 +302,10 @@ func TestSetupFormatFlagWithNonJSONFormats(t *testing.T) {
 				return nil
 			},
 		}
-		var exporter cmdutil.Exporter
-		var format string
+		var options render.RendererOptions
 
-		cmdutil.AddFormatFlags(cmd, &exporter)
-		if err := SetupFormatFlagWithNonJSONFormats(cmd, &exporter, &format, "mermaid", []string{"mermaid"}); err != nil {
+		cmdutil.AddFormatFlags(cmd, &options.Exporter)
+		if err := SetupFormatFlagWithNonJSONFormats(cmd, &options, "mermaid", []string{"mermaid"}); err != nil {
 			t.Fatalf("SetupFormatFlagWithNonJSONFormats failed: %v", err)
 		}
 
@@ -324,7 +323,7 @@ func TestSetupFormatFlagWithNonJSONFormats(t *testing.T) {
 		}
 
 		// Exporter should not be nil for json format
-		if exporter == nil {
+		if options.Exporter == nil {
 			t.Error("exporter should not be nil for json format")
 		}
 	})
