@@ -26,6 +26,7 @@ func colorizeDiff(diff string) string {
 }
 
 func (r *Renderer) RenderDiff(diff any, left, right any, commandBuilder DiffCommandBuilder) error {
+	r.warnMarkdownUnsupported()
 	if r.exporter != nil {
 		return r.RenderExportedData(diff)
 	}

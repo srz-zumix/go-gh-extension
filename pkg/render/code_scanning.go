@@ -111,6 +111,7 @@ func (r *Renderer) RenderCodeScanningAlerts(alerts []*github.Alert, headers []st
 
 // RenderCodeScanningAlert renders a single code scanning alert in detail format.
 func (r *Renderer) RenderCodeScanningAlert(alert *github.Alert) error {
+	r.warnMarkdownUnsupported()
 	if r.exporter != nil {
 		return r.RenderExportedData(alert)
 	}
@@ -195,6 +196,7 @@ func (r *Renderer) RenderCodeQLDatabases(databases []*github.CodeQLDatabase) err
 
 // RenderCodeQLDatabase renders a single CodeQL database in detail format.
 func (r *Renderer) RenderCodeQLDatabase(db *github.CodeQLDatabase) error {
+	r.warnMarkdownUnsupported()
 	if r.exporter != nil {
 		return r.RenderExportedData(db)
 	}
@@ -251,6 +253,7 @@ func (r *Renderer) RenderCodeScanningAnalyses(analyses []*github.ScanningAnalysi
 
 // RenderCodeScanningAnalysis renders a single code scanning analysis in detail format.
 func (r *Renderer) RenderCodeScanningAnalysis(analysis *github.ScanningAnalysis) error {
+	r.warnMarkdownUnsupported()
 	if r.exporter != nil {
 		return r.RenderExportedData(analysis)
 	}
@@ -287,6 +290,7 @@ func (r *Renderer) RenderCodeScanningAnalysis(analysis *github.ScanningAnalysis)
 
 // RenderSARIFUpload renders a single SARIF upload status in detail format.
 func (r *Renderer) RenderSARIFUpload(upload *github.SARIFUpload) error {
+	r.warnMarkdownUnsupported()
 	if r.exporter != nil {
 		return r.RenderExportedData(upload)
 	}
@@ -304,6 +308,7 @@ func (r *Renderer) RenderSARIFUpload(upload *github.SARIFUpload) error {
 
 // RenderSARIFID renders the result of a SARIF upload.
 func (r *Renderer) RenderSARIFID(sarifID *github.SarifID) error {
+	r.warnMarkdownUnsupported()
 	if r.exporter != nil {
 		return r.RenderExportedData(sarifID)
 	}
@@ -350,6 +355,7 @@ func (r *Renderer) RenderCodeScanningAlertInstances(instances []*github.MostRece
 
 // RenderDeleteAnalysis renders the result of deleting a code scanning analysis.
 func (r *Renderer) RenderDeleteAnalysis(result *github.DeleteAnalysis) error {
+	r.warnMarkdownUnsupported()
 	if r.exporter != nil {
 		return r.RenderExportedData(result)
 	}
@@ -367,6 +373,7 @@ func (r *Renderer) RenderDeleteAnalysis(result *github.DeleteAnalysis) error {
 
 // RenderCodeScanningDefaultSetupConfiguration renders a code scanning default setup configuration for a repository.
 func (r *Renderer) RenderCodeScanningDefaultSetupConfiguration(config *github.DefaultSetupConfiguration) error {
+	r.warnMarkdownUnsupported()
 	if r.exporter != nil {
 		return r.RenderExportedData(config)
 	}
@@ -387,6 +394,7 @@ func (r *Renderer) RenderCodeScanningDefaultSetupConfiguration(config *github.De
 // RenderUpdateCodeScanningDefaultSetupConfigurationResponse renders the response of updating
 // a code scanning default setup configuration.
 func (r *Renderer) RenderUpdateCodeScanningDefaultSetupConfigurationResponse(resp *github.UpdateDefaultSetupConfigurationResponse) error {
+	r.warnMarkdownUnsupported()
 	if r.exporter != nil {
 		return r.RenderExportedData(resp)
 	}
@@ -404,6 +412,7 @@ func (r *Renderer) RenderUpdateCodeScanningDefaultSetupConfigurationResponse(res
 
 // RenderCodeQLVariantAnalysis renders the summary of a CodeQL variant analysis.
 func (r *Renderer) RenderCodeQLVariantAnalysis(analysis *client.CodeQLVariantAnalysis) error {
+	r.warnMarkdownUnsupported()
 	if r.exporter != nil {
 		return r.RenderExportedData(analysis)
 	}
@@ -433,6 +442,7 @@ func (r *Renderer) RenderCodeQLVariantAnalysis(analysis *client.CodeQLVariantAna
 // RenderCodeQLVariantAnalysisRepoStatus renders the analysis status of a repository
 // in a CodeQL variant analysis.
 func (r *Renderer) RenderCodeQLVariantAnalysisRepoStatus(status *client.CodeQLVariantAnalysisRepoStatus) error {
+	r.warnMarkdownUnsupported()
 	if r.exporter != nil {
 		return r.RenderExportedData(status)
 	}
@@ -458,6 +468,7 @@ func (r *Renderer) RenderCodeQLVariantAnalysisRepoStatus(status *client.CodeQLVa
 
 // RenderCodeScanningAutofix renders the status of a code scanning autofix.
 func (r *Renderer) RenderCodeScanningAutofix(autofix *client.CodeScanningAutofix) error {
+	r.warnMarkdownUnsupported()
 	if r.exporter != nil {
 		return r.RenderExportedData(autofix)
 	}
@@ -480,6 +491,7 @@ func (r *Renderer) RenderCodeScanningAutofix(autofix *client.CodeScanningAutofix
 
 // RenderCodeScanningAutofixCommit renders the result of committing a code scanning autofix.
 func (r *Renderer) RenderCodeScanningAutofixCommit(commit *client.CodeScanningAutofixCommit) error {
+	r.warnMarkdownUnsupported()
 	if r.exporter != nil {
 		return r.RenderExportedData(commit)
 	}

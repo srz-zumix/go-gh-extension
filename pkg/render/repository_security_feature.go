@@ -8,6 +8,7 @@ import (
 
 // RenderRepositorySecurityFeatureStatus renders the status of a repository security feature.
 func (r *Renderer) RenderRepositorySecurityFeatureStatus(status *gh.RepositorySecurityFeatureStatus) error {
+	r.warnMarkdownUnsupported()
 	if r.exporter != nil {
 		return r.RenderExportedData(status)
 	}

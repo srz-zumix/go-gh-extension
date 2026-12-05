@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"fmt"
 	"os"
+	"runtime"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/cli/cli/v2/pkg/cmdutil"
@@ -21,6 +23,8 @@ type Renderer struct {
 	// Markdown switches every table rendered by this Renderer to Markdown output.
 	Markdown bool
 	exporter cmdutil.Exporter
+	// markdownWarned records that the unsupported Markdown warning was already logged.
+	markdownWarned bool
 }
 
 var defaultTimeFormat = "2006-01-02 15:04:05"
@@ -45,11 +49,24 @@ var ColorFlags = []string{
 	ColorFlagAuto,
 }
 
-// NewRenderer creates a new Renderer with the provided exporter and default IOStreams
-func NewRenderer(ex cmdutil.Exporter) *Renderer {
+// FormatMarkdown is the RendererOptions.Format value that selects Markdown table output.
+const FormatMarkdown = "markdown"
+
+// RendererOptions configures the output produced by a Renderer.
+type RendererOptions struct {
+	// Exporter writes structured data (such as JSON) instead of human-readable output when set.
+	Exporter cmdutil.Exporter
+	// Format selects the human-readable output format. FormatMarkdown renders every
+	// table as Markdown; any other value keeps the default text output.
+	Format string
+}
+
+// NewRenderer creates a new Renderer with the provided options and default IOStreams
+func NewRenderer(options RendererOptions) *Renderer {
 	return &Renderer{
 		IO:       iostreams.System(),
-		exporter: ex,
+		Markdown: options.Format == FormatMarkdown,
+		exporter: options.Exporter,
 	}
 }
 
@@ -109,6 +126,23 @@ func (r *Renderer) writeLine(line string) {
 	if err != nil {
 		r.WriteError(err)
 	}
+}
+
+// warnMarkdownUnsupported logs a warning, once per Renderer, when Markdown output is
+// enabled but the calling render function has no Markdown representation and falls
+// back to its default format. Exporter output takes precedence and is not warned about.
+func (r *Renderer) warnMarkdownUnsupported() {
+	if !r.Markdown || r.exporter != nil || r.markdownWarned {
+		return
+	}
+	r.markdownWarned = true
+	name := "unknown"
+	if pc, _, _, ok := runtime.Caller(1); ok {
+		if fn := runtime.FuncForPC(pc); fn != nil {
+			name = fn.Name()[strings.LastIndex(fn.Name(), ".")+1:]
+		}
+	}
+	logger.Warn("markdown output is not supported; rendering in the default format", "function", name)
 }
 
 // WriteError logs an error that occurred during rendering

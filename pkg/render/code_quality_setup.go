@@ -9,6 +9,7 @@ import (
 
 // RenderCodeQualitySetup renders a code quality setup configuration.
 func (r *Renderer) RenderCodeQualitySetup(setup *client.CodeQualitySetup) error {
+	r.warnMarkdownUnsupported()
 	if r.exporter != nil {
 		return r.RenderExportedData(setup)
 	}

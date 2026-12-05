@@ -6,6 +6,7 @@ import (
 
 	"github.com/cli/cli/v2/pkg/cmdutil"
 	"github.com/spf13/cobra"
+	"github.com/srz-zumix/go-gh-extension/pkg/render"
 )
 
 // formatEnumValue implements pflag.Value for enum-constrained string flags.
@@ -64,11 +65,12 @@ func OverrideFormatFlagOptions(cmd *cobra.Command, defaultValue string, options 
 
 // SetupFormatFlagWithNonJSONFormats configures the format flag to accept additional non-JSON formats
 // and sets up PreRunE to validate --jq and --template flags are only used with JSON format.
-// The "json" format is automatically added to the options list.
-// This must be called AFTER cmdutil.AddFormatFlags.
-func SetupFormatFlagWithNonJSONFormats(cmd *cobra.Command, exportTarget *cmdutil.Exporter, exportFormat *string, defaultValue string, options []string) error {
-	// Always include "json" in the options
-	allOptions := append([]string{"json"}, options...)
+// For a non-JSON format, PreRunE clears options.Exporter and stores the format in options.Format.
+// The "json" format is automatically added to the formats list.
+// This must be called AFTER cmdutil.AddFormatFlags(cmd, &options.Exporter).
+func SetupFormatFlagWithNonJSONFormats(cmd *cobra.Command, options *render.RendererOptions, defaultValue string, formats []string) error {
+	// Always include "json" in the formats
+	allOptions := append([]string{"json"}, formats...)
 
 	// Override the format flag options
 	if err := OverrideFormatFlagOptions(cmd, defaultValue, allOptions); err != nil {
@@ -102,8 +104,8 @@ func SetupFormatFlagWithNonJSONFormats(cmd *cobra.Command, exportTarget *cmdutil
 				return fmt.Errorf("cannot use `--template` without specifying `--format json`")
 			}
 			// Clear the exporter and set the export format for non-JSON formats
-			*exportTarget = nil
-			*exportFormat = format
+			options.Exporter = nil
+			options.Format = format
 		}
 
 		return nil
@@ -112,7 +114,7 @@ func SetupFormatFlagWithNonJSONFormats(cmd *cobra.Command, exportTarget *cmdutil
 }
 
 // AddFormatFlags is a helper that combines cmdutil.AddFormatFlags with SetupFormatFlagWithNonJSONFormats for convenience. See those functions for details.
-func AddFormatFlags(cmd *cobra.Command, exporter *cmdutil.Exporter, exportFormat *string, defaultValue string, additionalFormats []string) error {
-	cmdutil.AddFormatFlags(cmd, exporter)
-	return SetupFormatFlagWithNonJSONFormats(cmd, exporter, exportFormat, defaultValue, additionalFormats)
+func AddFormatFlags(cmd *cobra.Command, options *render.RendererOptions, defaultValue string, additionalFormats []string) error {
+	cmdutil.AddFormatFlags(cmd, &options.Exporter)
+	return SetupFormatFlagWithNonJSONFormats(cmd, options, defaultValue, additionalFormats)
 }

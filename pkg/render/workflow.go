@@ -241,6 +241,7 @@ func buildWorkflowDepGtreeNode(node *gtree.Node, dep parser.WorkflowDependency, 
 // using box-drawing characters (├──, └──, │). Root nodes are dependency sources that are
 // not referenced by any other dependency. Recursive action deps are shown as subtrees.
 func (r *Renderer) RenderTreeWorkflowDependencies(deps []parser.WorkflowDependency) error {
+	r.warnMarkdownUnsupported()
 	if r.exporter != nil {
 		return r.RenderExportedData(deps)
 	}
@@ -290,6 +291,7 @@ func (r *Renderer) RenderTreeWorkflowDependencies(deps []parser.WorkflowDependen
 // RenderDotWorkflowDependencies renders workflow dependencies as a Graphviz DOT digraph.
 // Node attributes include a tooltip with the runs.using value when available.
 func (r *Renderer) RenderDotWorkflowDependencies(deps []parser.WorkflowDependency) error {
+	r.warnMarkdownUnsupported()
 	if r.exporter != nil {
 		return r.RenderExportedData(deps)
 	}
@@ -355,6 +357,7 @@ func (r *Renderer) RenderDotWorkflowDependencies(deps []parser.WorkflowDependenc
 
 // RenderDrawioWorkflowDependencies renders workflow dependencies as a draw.io XML document
 func (r *Renderer) RenderDrawioWorkflowDependencies(deps []parser.WorkflowDependency) error {
+	r.warnMarkdownUnsupported()
 	if r.exporter != nil {
 		return r.RenderExportedData(deps)
 	}
@@ -527,7 +530,7 @@ func (r *Renderer) RenderMarkdownWorkflowDependencies(deps []parser.WorkflowDepe
 		return r.RenderExportedData(deps)
 	}
 	r.writeLine("```mermaid")
-	err := r.RenderMermaidWorkflowDependencies(deps)
+	err := r.renderMermaidWorkflowDependencies(deps)
 	r.writeLine("```")
 	return err
 }
@@ -535,6 +538,11 @@ func (r *Renderer) RenderMarkdownWorkflowDependencies(deps []parser.WorkflowDepe
 // RenderMermaidWorkflowDependencies renders workflow dependencies as a Mermaid flowchart.
 // When a node has a runs.using value, it is shown as a second line in the node label.
 func (r *Renderer) RenderMermaidWorkflowDependencies(deps []parser.WorkflowDependency) error {
+	r.warnMarkdownUnsupported()
+	return r.renderMermaidWorkflowDependencies(deps)
+}
+
+func (r *Renderer) renderMermaidWorkflowDependencies(deps []parser.WorkflowDependency) error {
 	if r.exporter != nil {
 		return r.RenderExportedData(deps)
 	}

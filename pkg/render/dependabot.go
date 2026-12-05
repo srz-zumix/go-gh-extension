@@ -135,6 +135,7 @@ func (r *Renderer) RenderDependabotAlerts(alerts []*github.DependabotAlert, head
 
 // RenderDependabotAlert renders a single Dependabot alert in detail format.
 func (r *Renderer) RenderDependabotAlert(alert *github.DependabotAlert) error {
+	r.warnMarkdownUnsupported()
 	if r.exporter != nil {
 		return r.RenderExportedData(alert)
 	}

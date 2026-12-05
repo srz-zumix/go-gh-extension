@@ -74,6 +74,7 @@ func (r *Renderer) RenderDependencyChanges(changes []*client.DependencyChange, h
 
 // RenderDependencyGraphSnapshotResult renders the result of creating a dependency graph snapshot.
 func (r *Renderer) RenderDependencyGraphSnapshotResult(result *github.DependencyGraphSnapshotCreationData) error {
+	r.warnMarkdownUnsupported()
 	if r.exporter != nil {
 		return r.RenderExportedData(result)
 	}

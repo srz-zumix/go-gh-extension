@@ -3,13 +3,17 @@ package render
 import (
 	"errors"
 	"io"
+	"os"
 	"reflect"
 	"strings"
 	"testing"
 
+	"github.com/cli/cli/v2/pkg/iostreams"
 	"github.com/google/go-github/v93/github"
 	"github.com/olekukonko/tablewriter"
 	"github.com/olekukonko/tablewriter/tw"
+	"github.com/srz-zumix/go-gh-extension/pkg/gh"
+	"github.com/srz-zumix/go-gh-extension/pkg/logger"
 )
 
 func TestTableWriterMarkdown(t *testing.T) {
@@ -178,5 +182,94 @@ func TestRendererMarkdownAppliesToBuiltInTables(t *testing.T) {
 	lines := strings.Split(strings.TrimSpace(r.Stdout.String()), "\n")
 	if len(lines) != 3 || !reflect.DeepEqual(markdownTestCells(lines[2]), []string{"example-user", "admin"}) {
 		t.Fatalf("built-in table was not rendered as Markdown:\n%s", r.Stdout.String())
+	}
+}
+
+func TestRendererMarkdownUnsupportedWarning(t *testing.T) {
+	edges := []gh.GraphEdge{{From: "example/from", To: "example/to"}}
+	for _, tt := range []struct {
+		name     string
+		markdown bool
+		exporter bool
+		render   func(*Renderer) error
+		wantWarn bool
+	}{
+		{"unsupported function warns once", true, false, func(r *Renderer) error {
+			if err := r.RenderNames([]string{"example"}); err != nil {
+				return err
+			}
+			return r.RenderDotGraphEdge(edges)
+		}, true},
+		{"markdown disabled", false, false, func(r *Renderer) error { return r.RenderNames([]string{"example"}) }, false},
+		{"exporter output", true, true, func(r *Renderer) error { return r.RenderNames([]string{"example"}) }, false},
+		{"table output", true, false, func(r *Renderer) error {
+			return r.RenderUserWithRole([]*github.User{{Login: github.Ptr("example-user")}})
+		}, false},
+		{"markdown graph", true, false, func(r *Renderer) error { return r.RenderMarkdownGraphEdge(edges) }, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			r := NewStringRenderer(nil)
+			r.Renderer.Markdown = tt.markdown
+			if tt.exporter {
+				r.Renderer.exporter = &noopExporter{}
+			}
+			logs := captureLogs(t, func() {
+				if err := tt.render(&r.Renderer); err != nil {
+					t.Fatal(err)
+				}
+			})
+			const message = "markdown output is not supported"
+			if got := strings.Count(logs, message); got != map[bool]int{false: 0, true: 1}[tt.wantWarn] {
+				t.Fatalf("warning count = %d, logs:\n%s", got, logs)
+			}
+			if tt.wantWarn && !strings.Contains(logs, "function=RenderNames") {
+				t.Errorf("warning does not name the render function:\n%s", logs)
+			}
+		})
+	}
+}
+
+type noopExporter struct{}
+
+func (*noopExporter) Fields() []string { return nil }
+
+func (*noopExporter) Write(_ *iostreams.IOStreams, _ any) error { return nil }
+
+func captureLogs(t *testing.T, f func()) string {
+	t.Helper()
+	file, err := os.CreateTemp(t.TempDir(), "log")
+	if err != nil {
+		t.Fatal(err)
+	}
+	stderr := os.Stderr
+	os.Stderr = file
+	logger.SetLogLevel(logger.LogLevelInfo)
+	defer func() {
+		os.Stderr = stderr
+		logger.SetLogLevel(logger.LogLevelInfo)
+	}()
+	f()
+	if err := file.Close(); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(file.Name())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(data)
+}
+
+func TestNewRendererFormat(t *testing.T) {
+	for _, tt := range []struct {
+		format string
+		want   bool
+	}{
+		{format: "", want: false},
+		{format: "json", want: false},
+		{format: FormatMarkdown, want: true},
+	} {
+		if got := NewRenderer(RendererOptions{Format: tt.format}).Markdown; got != tt.want {
+			t.Errorf("NewRenderer(Format: %q).Markdown = %t, want %t", tt.format, got, tt.want)
+		}
 	}
 }

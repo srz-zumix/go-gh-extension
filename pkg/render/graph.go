@@ -34,13 +34,18 @@ func (r *Renderer) RenderMarkdownGraphEdge(edges []gh.GraphEdge) error {
 		return r.RenderExportedData(edges)
 	}
 	r.WriteLine("```mermaid")
-	err := r.RenderMermaidGraphEdge(edges)
+	err := r.renderMermaidGraphEdge(edges)
 	r.WriteLine("```")
 	return err
 }
 
 // RenderMermaidGraphEdge renders dependency edges as a Mermaid flowchart
 func (r *Renderer) RenderMermaidGraphEdge(edges []gh.GraphEdge) error {
+	r.warnMarkdownUnsupported()
+	return r.renderMermaidGraphEdge(edges)
+}
+
+func (r *Renderer) renderMermaidGraphEdge(edges []gh.GraphEdge) error {
 	if r.exporter != nil {
 		return r.RenderExportedData(edges)
 	}
@@ -67,6 +72,7 @@ func (r *Renderer) RenderMermaidGraphEdge(edges []gh.GraphEdge) error {
 
 // RenderDotGraphEdge renders dependency edges as a Graphviz DOT digraph
 func (r *Renderer) RenderDotGraphEdge(edges []gh.GraphEdge) error {
+	r.warnMarkdownUnsupported()
 	if r.exporter != nil {
 		return r.RenderExportedData(edges)
 	}
@@ -108,6 +114,7 @@ func mermaidNodeID(name string) string {
 
 // RenderDrawioGraphEdge renders dependency edges as a draw.io XML document
 func (r *Renderer) RenderDrawioGraphEdge(edges []gh.GraphEdge) error {
+	r.warnMarkdownUnsupported()
 	if r.exporter != nil {
 		return r.RenderExportedData(edges)
 	}

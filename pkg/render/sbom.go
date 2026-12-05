@@ -90,6 +90,7 @@ func (r *Renderer) RenderSBOMPackages(sbom *github.SBOM, headers []string) error
 
 // RenderSBOMPackagesVersionList renders SBOM packages with version list
 func (r *Renderer) RenderSBOMPackagesVersionList(sbom *github.SBOM) error {
+	r.warnMarkdownUnsupported()
 	if r.exporter != nil {
 		return r.RenderExportedData(sbom)
 	}

@@ -90,6 +90,7 @@ func (r *Renderer) RenderSecretScanningAlerts(alerts []*github.SecretScanningAle
 
 // RenderSecretScanningAlert renders a single secret scanning alert.
 func (r *Renderer) RenderSecretScanningAlert(alert *github.SecretScanningAlert) error {
+	r.warnMarkdownUnsupported()
 	if r.exporter != nil {
 		return r.RenderExportedData(alert)
 	}
