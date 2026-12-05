@@ -90,7 +90,7 @@ func (r *Renderer) newTableWriter(header []string) *TableWriter {
 }
 
 // ansiEscapePattern matches ANSI CSI/OSC escape sequences such as terminal colors.
-var ansiEscapePattern = regexp.MustCompile(`\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\\\)`)
+var ansiEscapePattern = regexp.MustCompile(`\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)`)
 
 // markdownCells escapes cells so they are rendered as literal text.
 // Backticks are escaped as well, because code spans would otherwise display
