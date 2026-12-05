@@ -3,6 +3,7 @@ package render
 import (
 	"html"
 	"io"
+	"regexp"
 	"strings"
 
 	"github.com/olekukonko/tablewriter"
@@ -38,11 +39,17 @@ func (s *TableWriter) Configure(f func(*tablewriter.Config)) {
 
 // Render flushes the table to the output stream.
 // A Markdown output failure is retained for the lifetime of the table.
+// In Markdown mode the table is surrounded by blank lines so that following
+// text or tables are not treated as continuation rows.
 func (s *TableWriter) Render() error {
+	if s.output != nil {
+		_, _ = io.WriteString(s.output, "\n")
+	}
 	if err := s.table.Render(); err != nil {
 		return err
 	}
 	if s.output != nil {
+		_, _ = io.WriteString(s.output, "\n")
 		return s.output.err
 	}
 	return nil
@@ -82,11 +89,19 @@ func (r *Renderer) newTableWriter(header []string) *TableWriter {
 	return s
 }
 
+// ansiEscapePattern matches ANSI CSI/OSC escape sequences such as terminal colors.
+var ansiEscapePattern = regexp.MustCompile(`\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\\\)`)
+
+// markdownCells escapes cells so they are rendered as literal text.
+// Backticks are escaped as well, because code spans would otherwise display
+// the backslash escapes and HTML entities inserted here verbatim.
 func markdownCells(cells []string) []string {
 	escaped := make([]string, len(cells))
 	for i, cell := range cells {
+		cell = ansiEscapePattern.ReplaceAllString(cell, "")
 		cell = html.EscapeString(cell)
 		cell = strings.ReplaceAll(cell, "\\", "\\\\")
+		cell = strings.ReplaceAll(cell, "`", "\\`")
 		cell = strings.ReplaceAll(cell, "|", "\\|")
 		cell = strings.ReplaceAll(cell, "\r\n", "<br>")
 		cell = strings.ReplaceAll(cell, "\r", "<br>")

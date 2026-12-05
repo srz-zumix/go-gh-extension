@@ -35,7 +35,7 @@ func TestTableWriterMarkdown(t *testing.T) {
 		want []string
 	}{
 		{0, []string{`Name \| label`, "Detail", "Empty"}},
-		{2, []string{`target\\\|one`, "&lt;b&gt;literal&lt;/b&gt;<br>next<br>last<br>end `code`", ""}},
+		{2, []string{`target\\\|one`, "&lt;b&gt;literal&lt;/b&gt;<br>next<br>last<br>end \\`code\\`", ""}},
 	} {
 		if got := markdownTestCells(lines[tt.line]); !reflect.DeepEqual(got, tt.want) {
 			t.Errorf("cells = %#v, want %#v", got, tt.want)
@@ -53,6 +53,37 @@ func TestTableWriterMarkdown(t *testing.T) {
 	if !reflect.DeepEqual(headers, []string{"Name | label", "Detail", "Empty"}) ||
 		!reflect.DeepEqual(row, []string{"target\\|one", "<b>literal</b>\r\nnext\rlast\nend `code`", ""}) {
 		t.Fatal("caller-owned cells were modified")
+	}
+}
+
+func TestMarkdownCellsLiteral(t *testing.T) {
+	got := markdownCells([]string{
+		"\x1b[33mrequired\x1b[0m",
+		"`C:\\tmp` `<tag>`",
+	})
+	want := []string{"required", "\\`C:\\\\tmp\\` \\`&lt;tag&gt;\\`"}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("cells = %#v, want %#v", got, want)
+	}
+}
+
+func TestTableWriterMarkdownSeparatedTables(t *testing.T) {
+	r := NewStringRenderer(nil)
+	r.Renderer.Markdown = true
+	first := r.Renderer.NewTableWriter([]string{"A"})
+	first.Append([]string{"1"})
+	if err := first.Render(); err != nil {
+		t.Fatal(err)
+	}
+	r.Renderer.writeLine("Bypass Actors:")
+	second := r.Renderer.NewTableWriter([]string{"B"})
+	second.Append([]string{"2"})
+	if err := second.Render(); err != nil {
+		t.Fatal(err)
+	}
+	out := r.Stdout.String()
+	if !strings.Contains(out, "\n\nBypass Actors:\n\n") {
+		t.Fatalf("tables are not separated by blank lines:\n%q", out)
 	}
 }
 
