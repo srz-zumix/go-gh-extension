@@ -374,7 +374,7 @@ func TestRenderCodeScanningDefaultSetupConfiguration(t *testing.T) {
 			if strings.Contains(logs, "markdown output is not supported") {
 				t.Fatalf("unexpected Markdown warning: %s", logs)
 			}
-			assertCodeScanningSetupTable(t, r.Stdout.String(), markdown, want)
+			assertFieldValueTable(t, r.Stdout.String(), markdown, want)
 			if markdown {
 				assertUnsupportedRendererStillWarns(t, &r.Renderer)
 			}
@@ -386,7 +386,7 @@ func TestRenderCodeScanningDefaultSetupConfiguration(t *testing.T) {
 		if err := r.Renderer.RenderCodeScanningDefaultSetupConfiguration(&github.DefaultSetupConfiguration{}); err != nil {
 			t.Fatal(err)
 		}
-		assertCodeScanningSetupTable(t, r.Stdout.String(), true, [][]string{
+		assertFieldValueTable(t, r.Stdout.String(), true, [][]string{
 			{"FIELD", "VALUE"},
 			{"State", ""},
 			{"Languages", ""},
@@ -421,7 +421,7 @@ func TestRenderCodeScanningDefaultSetupConfiguration(t *testing.T) {
 	assertCodeScanningNilAndExporter(t, config, (*Renderer).RenderCodeScanningDefaultSetupConfiguration)
 }
 
-func assertCodeScanningSetupTable(t *testing.T, output string, markdown bool, want [][]string) {
+func assertFieldValueTable(t *testing.T, output string, markdown bool, want [][]string) {
 	t.Helper()
 	if markdown {
 		lines := strings.Split(strings.TrimSpace(output), "\n")
