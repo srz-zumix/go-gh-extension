@@ -140,38 +140,48 @@ func TestTableWriterConfigure(t *testing.T) {
 	}
 }
 
-func TestTableWriterMarkdownOutputErrors(t *testing.T) {
+func TestTableWriterOutputErrors(t *testing.T) {
 	failure := errors.New("output failed")
-	for _, tt := range []struct {
-		name string
-		err  error
-		want error
-	}{
-		{"write error", failure, failure},
-		{"short write", nil, io.ErrShortWrite},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			r := NewStringRenderer(nil)
-			writer := &failingTableOutput{err: tt.err}
-			r.Renderer.IO.Out = writer
-			r.Renderer.Markdown = true
-			table := r.Renderer.NewTableWriter([]string{"Name"})
-			table.Append([]string{"example"})
-			if err := table.Render(); !errors.Is(err, tt.want) {
-				t.Fatalf("Render() = %v, want %v", err, tt.want)
-			}
-			writer.recovered = true
-			table.Append([]string{"retry"})
-			if err := table.Render(); !errors.Is(err, tt.want) {
-				t.Errorf("Render() forgot the first failure: %v", err)
-			}
-		})
+	for _, markdown := range []bool{false, true} {
+		for _, tt := range []struct {
+			name string
+			err  error
+			want error
+		}{
+			{"write error", failure, failure},
+			{"short write", nil, io.ErrShortWrite},
+		} {
+			t.Run(map[bool]string{false: "text", true: "markdown"}[markdown]+"/"+tt.name, func(t *testing.T) {
+				r := NewStringRenderer(nil)
+				writer := &failingTableOutput{err: tt.err}
+				if markdown {
+					writer.skipWrites = 1
+				}
+				r.Renderer.IO.Out = writer
+				r.Renderer.Markdown = markdown
+				table := r.Renderer.NewTableWriter([]string{"Name"})
+				table.Append([]string{"example"})
+				if err := table.Render(); !errors.Is(err, tt.want) {
+					t.Fatalf("Render() = %v, want %v", err, tt.want)
+				}
+				if strings.TrimSpace(writer.failedWrite) == "" {
+					t.Fatalf("failure did not occur during table output: %q", writer.failedWrite)
+				}
+				writer.recovered = true
+				table.Append([]string{"retry"})
+				if err := table.Render(); !errors.Is(err, tt.want) {
+					t.Errorf("Render() forgot the first failure: %v", err)
+				}
+			})
+		}
 	}
 }
 
 type failingTableOutput struct {
-	err       error
-	recovered bool
+	err         error
+	recovered   bool
+	skipWrites  int
+	failedWrite string
 }
 
 func (w *failingTableOutput) Fd() uintptr {
@@ -181,6 +191,13 @@ func (w *failingTableOutput) Fd() uintptr {
 func (w *failingTableOutput) Write(p []byte) (int, error) {
 	if w.recovered {
 		return len(p), nil
+	}
+	if w.skipWrites > 0 {
+		w.skipWrites--
+		return len(p), nil
+	}
+	if w.failedWrite == "" {
+		w.failedWrite = string(p)
 	}
 	return 0, w.err
 }

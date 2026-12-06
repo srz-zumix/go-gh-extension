@@ -6,6 +6,7 @@ import (
 
 	"github.com/cli/cli/v2/pkg/cmdutil"
 	"github.com/spf13/cobra"
+	"github.com/srz-zumix/go-gh-extension/pkg/logger"
 	"github.com/srz-zumix/go-gh-extension/pkg/render"
 )
 
@@ -35,7 +36,8 @@ func (e *formatEnumValue) Type() string {
 
 // OverrideFormatFlagOptions replaces the allowed values, default, and usage of the
 // "format" flag that was previously registered by cmdutil.AddFormatFlags.
-// Returns an error only when shell-completion registration fails for an unexpected reason.
+// Returns an error if the "format" flag is missing. Shell-completion registration
+// failures are logged as warnings and do not prevent the command from running.
 // This must be called AFTER cmdutil.AddFormatFlags.
 func OverrideFormatFlagOptions(cmd *cobra.Command, defaultValue string, options []string) error {
 	flag := cmd.Flags().Lookup("format")
@@ -51,13 +53,17 @@ func OverrideFormatFlagOptions(cmd *cobra.Command, defaultValue string, options 
 	compFunc := func(_ *cobra.Command, _ []string, _ string) ([]string, cobra.ShellCompDirective) {
 		return options, cobra.ShellCompDirectiveNoFileComp
 	}
+	if cobraFlagCompletionMutex == nil || cobraFlagCompletionFunctions == nil {
+		logger.Warn("failed to register format flag completion; shell completion may be unavailable", "error", "cobra completion internals are unavailable")
+		return nil
+	}
 	if _, alreadySet := cmd.GetFlagCompletionFunc("format"); alreadySet {
 		if err := overrideFlagCompletion(flag, compFunc); err != nil {
-			return err
+			logger.Warn("failed to override format flag completion; shell completion may be unavailable", "error", err)
 		}
 	} else {
 		if err := cmd.RegisterFlagCompletionFunc("format", compFunc); err != nil {
-			return err
+			logger.Warn("failed to register format flag completion; shell completion may be unavailable", "error", err)
 		}
 	}
 	return nil

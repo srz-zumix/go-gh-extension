@@ -9,15 +9,15 @@ import (
 
 // RenderSBOMReportGeneration renders the result of requesting an SBOM report generation.
 func (r *Renderer) RenderSBOMReportGeneration(result *client.SBOMReportGeneration) error {
-	r.warnMarkdownUnsupported()
 	if r.exporter != nil {
 		return r.RenderExportedData(result)
 	}
 	if result == nil {
 		return nil
 	}
-	r.WriteLine(fmt.Sprintf("SBOMURL: %s", result.SBOMURL))
-	return nil
+	return r.renderDetailText(func(writeLine func(string)) {
+		writeLine(fmt.Sprintf("SBOMURL: %s", result.SBOMURL))
+	})
 }
 
 // RenderSBOMReport renders a fetched SBOM report, or a pending message if the
