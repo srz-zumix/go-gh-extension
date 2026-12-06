@@ -37,8 +37,9 @@ lifetime of the table; create a new table to retry after an output failure.
 `RenderCodeQualitySetup` and `RenderCodeScanningDefaultSetupConfiguration`
 render their detail fields as a `FIELD`/`VALUE` table in both text and Markdown
 formats. `RenderDependabotAlert`, `RenderCodeSecurityConfiguration`, the other
-Code Scanning detail renderers, `RenderSBOMPackagesVersionList`, and
-`RenderSBOMReportGeneration` use fenced code blocks when Markdown is enabled.
+Code Scanning detail renderers, `RenderSBOMPackagesVersionList`,
+`RenderSBOMReportGeneration`, and `RenderDependencyGraphSnapshotResult` use
+fenced code blocks when Markdown is enabled.
 Workflow dependency trees, DOT, draw.io, and Mermaid output also use fenced
 code blocks; Mermaid blocks render as diagrams. Name renderers output Markdown
 bullet lists. Render functions without a Markdown representation, such as other
