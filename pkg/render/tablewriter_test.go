@@ -323,6 +323,7 @@ func TestNewRendererFormat(t *testing.T) {
 		{format: "", want: false},
 		{format: "json", want: false},
 		{format: FormatMarkdown, want: true},
+		{format: FormatMarkdownShort, want: true},
 	} {
 		if got := NewRenderer(RendererOptions{Format: tt.format}).Markdown; got != tt.want {
 			t.Errorf("NewRenderer(Format: %q).Markdown = %t, want %t", tt.format, got, tt.want)

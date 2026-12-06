@@ -89,23 +89,24 @@ func (r *Renderer) RenderSecretScanningAlerts(alerts []*github.SecretScanningAle
 }
 
 // RenderSecretScanningAlert renders a single secret scanning alert.
+// In Markdown mode, the detail text is wrapped in a fenced code block.
 func (r *Renderer) RenderSecretScanningAlert(alert *github.SecretScanningAlert) error {
-	r.warnMarkdownUnsupported()
 	if r.exporter != nil {
 		return r.RenderExportedData(alert)
 	}
 	if alert == nil {
 		return nil
 	}
-	r.writeLine(fmt.Sprintf("Number:      %s", ToString(alert.Number)))
-	r.writeLine(fmt.Sprintf("State:       %s", ToString(alert.State)))
-	r.writeLine(fmt.Sprintf("Secret Type: %s", ToString(alert.SecretType)))
-	r.writeLine(fmt.Sprintf("Validity:    %s", ToString(alert.Validity)))
-	r.writeLine(fmt.Sprintf("Resolution:  %s", ToString(alert.Resolution)))
-	r.writeLine(fmt.Sprintf("Created At:  %s", ToString(alert.CreatedAt)))
-	r.writeLine(fmt.Sprintf("Updated At:  %s", ToString(alert.UpdatedAt)))
-	r.writeLine(fmt.Sprintf("URL:         %s", ToString(alert.HTMLURL)))
-	return nil
+	return r.renderDetailText(func(writeLine func(string)) {
+		writeLine(fmt.Sprintf("Number:      %s", ToString(alert.Number)))
+		writeLine(fmt.Sprintf("State:       %s", ToString(alert.State)))
+		writeLine(fmt.Sprintf("Secret Type: %s", ToString(alert.SecretType)))
+		writeLine(fmt.Sprintf("Validity:    %s", ToString(alert.Validity)))
+		writeLine(fmt.Sprintf("Resolution:  %s", ToString(alert.Resolution)))
+		writeLine(fmt.Sprintf("Created At:  %s", ToString(alert.CreatedAt)))
+		writeLine(fmt.Sprintf("Updated At:  %s", ToString(alert.UpdatedAt)))
+		writeLine(fmt.Sprintf("URL:         %s", ToString(alert.HTMLURL)))
+	})
 }
 
 // RenderSecretScanningAlertLocations renders a list of secret scanning alert locations as a table.

@@ -1,6 +1,7 @@
 package cmdflags
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -19,7 +20,10 @@ func TestAddRendererFormatFlags(t *testing.T) {
 		{name: "default", args: nil},
 		{name: "json", args: []string{"--format", "json"}, wantExporter: true},
 		{name: "markdown", args: []string{"--format", "markdown"}, wantFormat: render.FormatMarkdown},
+		{name: "md", args: []string{"--format", "md"}, wantFormat: render.FormatMarkdownShort},
 		{name: "jq with markdown", args: []string{"--format", "markdown", "--jq", ".x"}, wantErr: "--jq"},
+		{name: "jq with md", args: []string{"--format", "md", "--jq", ".x"}, wantErr: "--jq"},
+		{name: "template with md", args: []string{"--format", "md", "--template", "{{.}}"}, wantErr: "--template"},
 		{name: "template without format", args: []string{"--template", "{{.}}"}, wantErr: "--template"},
 		{name: "invalid format", args: []string{"--format", "csv"}, wantErr: "valid values"},
 	} {
@@ -33,9 +37,7 @@ func TestAddRendererFormatFlags(t *testing.T) {
 					return nil
 				},
 			}
-			if err := AddRendererFormatFlags(cmd, &options); err != nil {
-				t.Fatal(err)
-			}
+			AddRendererFormatFlags(cmd, &options)
 			cmd.SetArgs(tt.args)
 			cmd.SilenceErrors = true
 			cmd.SilenceUsage = true
@@ -57,5 +59,45 @@ func TestAddRendererFormatFlags(t *testing.T) {
 					options.Exporter != nil, options.Format, tt.wantExporter, tt.wantFormat)
 			}
 		})
+	}
+}
+
+func TestAddRendererFormatFlagsMarkdownAliasOutput(t *testing.T) {
+	var options render.RendererOptions
+	output := render.NewStringRenderer(nil)
+	cmd := &cobra.Command{
+		Use: "test",
+		RunE: func(*cobra.Command, []string) error {
+			r := render.NewRenderer(options)
+			r.IO = output.Renderer.IO
+			table := r.NewTableWriter([]string{"Name"})
+			table.Append([]string{"example"})
+			return table.Render()
+		},
+	}
+	AddRendererFormatFlags(cmd, &options)
+	if flag := cmd.Flags().Lookup("format"); flag == nil || !strings.Contains(flag.Usage, "|md}") {
+		t.Fatalf("format help does not include md: %#v", flag)
+	}
+	completion, ok := cmd.GetFlagCompletionFunc("format")
+	if !ok {
+		t.Fatal("format completion is not registered")
+	}
+	completions, _ := completion(cmd, nil, "")
+	if !slices.Contains(completions, "md") {
+		t.Fatalf("format completion does not include md: %v", completions)
+	}
+	cmd.SetArgs([]string{"--format", "md"})
+	if err := cmd.Execute(); err != nil {
+		t.Fatal(err)
+	}
+	got := output.Stdout.String()
+	lines := strings.Split(strings.TrimSpace(got), "\n")
+	if len(lines) != 3 ||
+		strings.TrimSpace(strings.Trim(lines[0], "|")) != "Name" ||
+		strings.Trim(lines[1], "|:- ") != "" ||
+		strings.Count(lines[1], "-") < 3 ||
+		strings.TrimSpace(strings.Trim(lines[2], "|")) != "example" {
+		t.Fatalf("output is not a Markdown table: %q", got)
 	}
 }
