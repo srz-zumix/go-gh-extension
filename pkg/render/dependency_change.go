@@ -74,7 +74,6 @@ func (r *Renderer) RenderDependencyChanges(changes []*client.DependencyChange, h
 
 // RenderDependencyGraphSnapshotResult renders the result of creating a dependency graph snapshot.
 func (r *Renderer) RenderDependencyGraphSnapshotResult(result *github.DependencyGraphSnapshotCreationData) error {
-	r.warnMarkdownUnsupported()
 	if r.exporter != nil {
 		return r.RenderExportedData(result)
 	}
@@ -93,9 +92,10 @@ func (r *Renderer) RenderDependencyGraphSnapshotResult(result *github.Dependency
 	if result.Result != nil {
 		res = *result.Result
 	}
-	r.WriteLine(fmt.Sprintf("ID:         %d", result.ID))
-	r.WriteLine(fmt.Sprintf("CreatedAt:  %s", createdAt))
-	r.WriteLine(fmt.Sprintf("Result:     %s", res))
-	r.WriteLine(fmt.Sprintf("Message:    %s", message))
-	return nil
+	return r.renderDetailText(func(writeLine func(string)) {
+		writeLine(fmt.Sprintf("ID:         %d", result.ID))
+		writeLine(fmt.Sprintf("CreatedAt:  %s", createdAt))
+		writeLine(fmt.Sprintf("Result:     %s", res))
+		writeLine(fmt.Sprintf("Message:    %s", message))
+	})
 }
