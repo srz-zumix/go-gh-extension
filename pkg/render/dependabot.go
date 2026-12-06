@@ -134,8 +134,8 @@ func (r *Renderer) RenderDependabotAlerts(alerts []*github.DependabotAlert, head
 }
 
 // RenderDependabotAlert renders a single Dependabot alert in detail format.
+// In Markdown mode, the detail text is wrapped in a fenced code block.
 func (r *Renderer) RenderDependabotAlert(alert *github.DependabotAlert) error {
-	r.warnMarkdownUnsupported()
 	if r.exporter != nil {
 		return r.RenderExportedData(alert)
 	}
@@ -146,51 +146,51 @@ func (r *Renderer) RenderDependabotAlert(alert *github.DependabotAlert) error {
 	// label width: longest label is "Vulnerable" (10 chars) + ":"
 	const labelFmt = "%-12s %s"
 
-	r.writeLine(fmt.Sprintf(labelFmt, "Number:", ToString(alert.Number)))
-	r.writeLine(fmt.Sprintf(labelFmt, "State:", ToString(alert.State)))
+	return r.renderDetailText(func(writeLine func(string)) {
+		writeLine(fmt.Sprintf(labelFmt, "Number:", ToString(alert.Number)))
+		writeLine(fmt.Sprintf(labelFmt, "State:", ToString(alert.State)))
 
-	if alert.Dependency != nil {
-		if alert.Dependency.Package != nil {
-			r.writeLine(fmt.Sprintf(labelFmt, "Package:", fmt.Sprintf("%s (%s)", ToString(alert.Dependency.Package.Name), ToString(alert.Dependency.Package.Ecosystem))))
+		if alert.Dependency != nil {
+			if alert.Dependency.Package != nil {
+				writeLine(fmt.Sprintf(labelFmt, "Package:", fmt.Sprintf("%s (%s)", ToString(alert.Dependency.Package.Name), ToString(alert.Dependency.Package.Ecosystem))))
+			}
+			writeLine(fmt.Sprintf(labelFmt, "Manifest:", ToString(alert.Dependency.ManifestPath)))
+			writeLine(fmt.Sprintf(labelFmt, "Scope:", ToString(alert.Dependency.Scope)))
 		}
-		r.writeLine(fmt.Sprintf(labelFmt, "Manifest:", ToString(alert.Dependency.ManifestPath)))
-		r.writeLine(fmt.Sprintf(labelFmt, "Scope:", ToString(alert.Dependency.Scope)))
-	}
 
-	if alert.SecurityAdvisory != nil {
-		r.writeLine(fmt.Sprintf(labelFmt, "Severity:", ToString(alert.SecurityAdvisory.Severity)))
-		r.writeLine(fmt.Sprintf(labelFmt, "GHSA ID:", ToString(alert.SecurityAdvisory.GHSAID)))
-		r.writeLine(fmt.Sprintf(labelFmt, "CVE ID:", ToString(alert.SecurityAdvisory.CVEID)))
-		r.writeLine(fmt.Sprintf(labelFmt, "Summary:", ToString(alert.SecurityAdvisory.Summary)))
-		if alert.SecurityAdvisory.CVSS != nil && alert.SecurityAdvisory.CVSS.Score != nil {
-			r.writeLine(fmt.Sprintf(labelFmt, "CVSS:", fmt.Sprintf("%.1f (%s)", *alert.SecurityAdvisory.CVSS.Score, ToString(alert.SecurityAdvisory.CVSS.VectorString))))
+		if alert.SecurityAdvisory != nil {
+			writeLine(fmt.Sprintf(labelFmt, "Severity:", ToString(alert.SecurityAdvisory.Severity)))
+			writeLine(fmt.Sprintf(labelFmt, "GHSA ID:", ToString(alert.SecurityAdvisory.GHSAID)))
+			writeLine(fmt.Sprintf(labelFmt, "CVE ID:", ToString(alert.SecurityAdvisory.CVEID)))
+			writeLine(fmt.Sprintf(labelFmt, "Summary:", ToString(alert.SecurityAdvisory.Summary)))
+			if alert.SecurityAdvisory.CVSS != nil && alert.SecurityAdvisory.CVSS.Score != nil {
+				writeLine(fmt.Sprintf(labelFmt, "CVSS:", fmt.Sprintf("%.1f (%s)", *alert.SecurityAdvisory.CVSS.Score, ToString(alert.SecurityAdvisory.CVSS.VectorString))))
+			}
 		}
-	}
 
-	if alert.SecurityVulnerability != nil {
-		r.writeLine(fmt.Sprintf(labelFmt, "Vulnerable:", ToString(alert.SecurityVulnerability.VulnerableVersionRange)))
-		if alert.SecurityVulnerability.FirstPatchedVersion != nil {
-			r.writeLine(fmt.Sprintf(labelFmt, "Patched:", ToString(alert.SecurityVulnerability.FirstPatchedVersion.Identifier)))
+		if alert.SecurityVulnerability != nil {
+			writeLine(fmt.Sprintf(labelFmt, "Vulnerable:", ToString(alert.SecurityVulnerability.VulnerableVersionRange)))
+			if alert.SecurityVulnerability.FirstPatchedVersion != nil {
+				writeLine(fmt.Sprintf(labelFmt, "Patched:", ToString(alert.SecurityVulnerability.FirstPatchedVersion.Identifier)))
+			}
 		}
-	}
 
-	r.writeLine(fmt.Sprintf(labelFmt, "URL:", ToString(alert.HTMLURL)))
-	r.writeLine(fmt.Sprintf(labelFmt, "Created:", ToString(alert.CreatedAt)))
-	r.writeLine(fmt.Sprintf(labelFmt, "Updated:", ToString(alert.UpdatedAt)))
+		writeLine(fmt.Sprintf(labelFmt, "URL:", ToString(alert.HTMLURL)))
+		writeLine(fmt.Sprintf(labelFmt, "Created:", ToString(alert.CreatedAt)))
+		writeLine(fmt.Sprintf(labelFmt, "Updated:", ToString(alert.UpdatedAt)))
 
-	if alert.DismissedAt != nil {
-		r.writeLine(fmt.Sprintf(labelFmt, "Dismissed:", ToString(alert.DismissedAt)))
-		r.writeLine(fmt.Sprintf(labelFmt, "Reason:", ToString(alert.DismissedReason)))
-		if alert.DismissedComment != nil {
-			r.writeLine(fmt.Sprintf(labelFmt, "Comment:", ToString(alert.DismissedComment)))
+		if alert.DismissedAt != nil {
+			writeLine(fmt.Sprintf(labelFmt, "Dismissed:", ToString(alert.DismissedAt)))
+			writeLine(fmt.Sprintf(labelFmt, "Reason:", ToString(alert.DismissedReason)))
+			if alert.DismissedComment != nil {
+				writeLine(fmt.Sprintf(labelFmt, "Comment:", ToString(alert.DismissedComment)))
+			}
 		}
-	}
 
-	if alert.FixedAt != nil {
-		r.writeLine(fmt.Sprintf(labelFmt, "Fixed:", ToString(alert.FixedAt)))
-	}
-
-	return nil
+		if alert.FixedAt != nil {
+			writeLine(fmt.Sprintf(labelFmt, "Fixed:", ToString(alert.FixedAt)))
+		}
+	})
 }
 
 // RenderDependabotRepositoryAccess renders the Dependabot repository access information.

@@ -3,6 +3,7 @@ package render
 import (
 	"bytes"
 	"fmt"
+	"io"
 	"os"
 	"runtime"
 	"strconv"
@@ -20,7 +21,7 @@ import (
 type Renderer struct {
 	IO    *iostreams.IOStreams
 	Color bool
-	// Markdown switches every table rendered by this Renderer to Markdown output.
+	// Markdown selects Markdown output for supported render functions, including tables.
 	Markdown bool
 	exporter cmdutil.Exporter
 	// markdownWarned records that the unsupported Markdown warning was already logged.
@@ -49,15 +50,15 @@ var ColorFlags = []string{
 	ColorFlagAuto,
 }
 
-// FormatMarkdown is the RendererOptions.Format value that selects Markdown table output.
+// FormatMarkdown is the RendererOptions.Format value that selects Markdown output.
 const FormatMarkdown = "markdown"
 
 // RendererOptions configures the output produced by a Renderer.
 type RendererOptions struct {
 	// Exporter writes structured data (such as JSON) instead of human-readable output when set.
 	Exporter cmdutil.Exporter
-	// Format selects the human-readable output format. FormatMarkdown renders every
-	// table as Markdown; any other value keeps the default text output.
+	// Format selects the human-readable output format. FormatMarkdown renders
+	// supported output as Markdown; any other value keeps the default text output.
 	Format string
 }
 
@@ -126,6 +127,49 @@ func (r *Renderer) writeLine(line string) {
 	if err != nil {
 		r.WriteError(err)
 	}
+}
+
+// renderDetailText writes lines directly or as a Markdown code block.
+// Callers must handle exporter output before invoking it.
+func (r *Renderer) renderDetailText(render func(func(string))) error {
+	if !r.Markdown {
+		render(r.writeLine)
+		return nil
+	}
+	var content strings.Builder
+	render(func(line string) {
+		content.WriteString(line)
+		content.WriteByte('\n')
+	})
+	return r.writeMarkdownCodeBlock(content.String())
+}
+
+func (r *Renderer) writeMarkdownCodeBlock(content string) error {
+	fenceLength, run := 3, 0
+	// The fence must be longer than any backtick run in the content.
+	for _, c := range content {
+		if c == '`' {
+			run++
+			if run >= fenceLength {
+				fenceLength = run + 1
+			}
+		} else {
+			run = 0
+		}
+	}
+	fence := strings.Repeat("`", fenceLength)
+	if content != "" && !strings.HasSuffix(content, "\n") {
+		content += "\n"
+	}
+	block := "\n\n" + fence + "\n" + content + fence + "\n\n"
+	n, err := io.WriteString(r.IO.Out, block)
+	if err != nil {
+		return err
+	}
+	if n < len(block) {
+		return io.ErrShortWrite
+	}
+	return nil
 }
 
 // warnMarkdownUnsupported logs a warning, once per Renderer, when Markdown output is

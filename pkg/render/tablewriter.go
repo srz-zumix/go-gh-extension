@@ -13,7 +13,7 @@ import (
 
 // TableWriter wraps *tablewriter.Table so that Append errors are logged
 // rather than returned, eliminating per-call error checks at the call site.
-// Render also returns output errors ignored by the native Markdown renderer.
+// Render also returns output errors ignored by native renderers.
 type TableWriter struct {
 	table    *tablewriter.Table
 	renderer *Renderer
@@ -38,31 +38,33 @@ func (s *TableWriter) Configure(f func(*tablewriter.Config)) {
 }
 
 // Render flushes the table to the output stream.
-// A Markdown output failure is retained for the lifetime of the table.
+// An output failure is retained for the lifetime of the table.
 // In Markdown mode the table is surrounded by blank lines so that following
 // text or tables are not treated as continuation rows.
 func (s *TableWriter) Render() error {
-	if s.output != nil {
+	if s.markdown {
 		_, _ = io.WriteString(s.output, "\n")
 	}
 	if err := s.table.Render(); err != nil {
 		return err
 	}
-	if s.output != nil {
+	if s.markdown {
 		_, _ = io.WriteString(s.output, "\n")
-		return s.output.err
 	}
-	return nil
+	return s.output.err
 }
 
 // newTableWriter creates a TableWriter with the given column headers.
 // When r.Markdown is true, the table uses the Markdown renderer with escaped
 // cells and no automatic wrapping.
 func (r *Renderer) newTableWriter(header []string) *TableWriter {
-	s := &TableWriter{renderer: r, markdown: r.Markdown}
+	s := &TableWriter{
+		renderer: r,
+		markdown: r.Markdown,
+		output:   &tableOutputWriter{writer: r.IO.Out},
+	}
 	var table *tablewriter.Table
 	if s.markdown {
-		s.output = &tableOutputWriter{writer: r.IO.Out}
 		table = tablewriter.NewTable(s.output, tablewriter.WithRenderer(tablerenderer.NewMarkdown()))
 		table.Configure(func(config *tablewriter.Config) {
 			config.Header.Formatting.AutoFormat = tw.Off
@@ -73,7 +75,7 @@ func (r *Renderer) newTableWriter(header []string) *TableWriter {
 		})
 		header = markdownCells(header)
 	} else {
-		table = tablewriter.NewTable(r.IO.Out)
+		table = tablewriter.NewTable(s.output)
 	}
 	table.Configure(func(config *tablewriter.Config) {
 		config.Row.Alignment.Global = tw.AlignLeft

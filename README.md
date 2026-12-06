@@ -29,15 +29,19 @@ are preserved, and automatic wrapping is disabled.
 
 `Configure` remains available for explicit formatting overrides. Re-enabling
 wrapping, truncation, or autoformatting can invalidate Markdown cell escaping.
-`Render` returns output errors, including short writes, even when the native
-Markdown renderer ignores them. The first such error is retained for the
+`Render` returns output errors, including short writes, even when native
+table renderers ignore them. The first such error is retained for the
 lifetime of the table; create a new table to retry after an output failure.
 `Append` continues to log and discard underlying append errors.
 
-Render functions without a Markdown representation, such as detail views,
-name lists, and DOT, draw.io, Mermaid, or tree graphs, keep their default
-format. When Markdown is enabled, the first such call on a renderer logs a
-warning that names the function. No warning is logged while an exporter is set.
+`RenderCodeQualitySetup` renders its detail fields as a `FIELD`/`VALUE` table
+in both text and Markdown formats. `RenderDependabotAlert` and
+`RenderCodeSecurityConfiguration` render their detail text in a fenced code
+block when Markdown is enabled. Render functions without a Markdown
+representation, such as other detail views, name lists, and DOT, draw.io,
+Mermaid, or tree graphs, keep their default format. When Markdown is enabled,
+the first such call on a renderer logs a warning that names the function. No
+warning is logged while an exporter is set.
 
 ## Output format flags
 

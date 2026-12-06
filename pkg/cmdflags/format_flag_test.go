@@ -68,6 +68,29 @@ func TestOverrideFormatFlagOptions(t *testing.T) {
 			t.Error("expected error when format flag is not registered, got nil")
 		}
 	})
+
+	t.Run("completion override failure is non-fatal", func(t *testing.T) {
+		cmd := &cobra.Command{
+			Use: "test",
+		}
+		var exporter cmdutil.Exporter
+		cmdutil.AddFormatFlags(cmd, &exporter)
+
+		originalMutex := cobraFlagCompletionMutex
+		cobraFlagCompletionMutex = nil
+		defer func() {
+			cobraFlagCompletionMutex = originalMutex
+		}()
+
+		if err := OverrideFormatFlagOptions(cmd, "markdown", []string{"json", "markdown"}); err != nil {
+			t.Fatalf("OverrideFormatFlagOptions returned an error for completion failure: %v", err)
+		}
+
+		flag := cmd.Flags().Lookup("format")
+		if flag == nil || flag.DefValue != "markdown" || flag.Value.String() != "markdown" {
+			t.Fatalf("format flag was not configured after completion failure: %#v", flag)
+		}
+	})
 }
 
 func TestFormatEnumValue_Set(t *testing.T) {

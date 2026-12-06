@@ -31,8 +31,8 @@ func (r *Renderer) RenderCodeSecurityConfigurations(configs []*github.CodeSecuri
 }
 
 // RenderCodeSecurityConfiguration renders a single code security configuration in detail format.
+// In Markdown mode, the detail text is wrapped in a fenced code block.
 func (r *Renderer) RenderCodeSecurityConfiguration(c *github.CodeSecurityConfiguration) error {
-	r.warnMarkdownUnsupported()
 	if r.exporter != nil {
 		return r.RenderExportedData(c)
 	}
@@ -44,54 +44,55 @@ func (r *Renderer) RenderCodeSecurityConfiguration(c *github.CodeSecurityConfigu
 	const labelWidth = 37
 	labelFmt := fmt.Sprintf("%%-%ds %%s", labelWidth)
 
-	r.writeLine(fmt.Sprintf(labelFmt, "ID:", ToString(c.ID)))
-	r.writeLine(fmt.Sprintf(labelFmt, "Name:", c.Name))
-	r.writeLine(fmt.Sprintf(labelFmt, "Description:", c.Description))
-	r.writeLine(fmt.Sprintf(labelFmt, "Target Type:", ToString(c.TargetType)))
-	r.writeLine(fmt.Sprintf(labelFmt, "Enforcement:", ToString(c.Enforcement)))
+	return r.renderDetailText(func(writeLine func(string)) {
+		writeLine(fmt.Sprintf(labelFmt, "ID:", ToString(c.ID)))
+		writeLine(fmt.Sprintf(labelFmt, "Name:", c.Name))
+		writeLine(fmt.Sprintf(labelFmt, "Description:", c.Description))
+		writeLine(fmt.Sprintf(labelFmt, "Target Type:", ToString(c.TargetType)))
+		writeLine(fmt.Sprintf(labelFmt, "Enforcement:", ToString(c.Enforcement)))
 
-	r.writeLine(fmt.Sprintf(labelFmt, "Advanced Security:", ToString(c.AdvancedSecurity)))
-	if c.CodeSecurity != nil {
-		r.writeLine(fmt.Sprintf(labelFmt, "Code Security:", ToString(c.CodeSecurity)))
-	}
-	if c.SecretProtection != nil {
-		r.writeLine(fmt.Sprintf(labelFmt, "Secret Protection:", ToString(c.SecretProtection)))
-	}
+		writeLine(fmt.Sprintf(labelFmt, "Advanced Security:", ToString(c.AdvancedSecurity)))
+		if c.CodeSecurity != nil {
+			writeLine(fmt.Sprintf(labelFmt, "Code Security:", ToString(c.CodeSecurity)))
+		}
+		if c.SecretProtection != nil {
+			writeLine(fmt.Sprintf(labelFmt, "Secret Protection:", ToString(c.SecretProtection)))
+		}
 
-	r.writeLine(fmt.Sprintf(labelFmt, "Dependency Graph:", ToString(c.DependencyGraph)))
-	r.writeLine(fmt.Sprintf(labelFmt, "Dep. Graph Autosubmit:", ToString(c.DependencyGraphAutosubmitAction)))
-	r.writeLine(fmt.Sprintf(labelFmt, "Dependabot Alerts:", ToString(c.DependabotAlerts)))
-	r.writeLine(fmt.Sprintf(labelFmt, "Dependabot Security Updates:", ToString(c.DependabotSecurityUpdates)))
+		writeLine(fmt.Sprintf(labelFmt, "Dependency Graph:", ToString(c.DependencyGraph)))
+		writeLine(fmt.Sprintf(labelFmt, "Dep. Graph Autosubmit:", ToString(c.DependencyGraphAutosubmitAction)))
+		writeLine(fmt.Sprintf(labelFmt, "Dependabot Alerts:", ToString(c.DependabotAlerts)))
+		writeLine(fmt.Sprintf(labelFmt, "Dependabot Security Updates:", ToString(c.DependabotSecurityUpdates)))
 
-	r.writeLine(fmt.Sprintf(labelFmt, "Code Scanning Default Setup:", ToString(c.CodeScanningDefaultSetup)))
-	if c.CodeScanningDelegatedAlertDismissal != nil {
-		r.writeLine(fmt.Sprintf(labelFmt, "Code Scanning Delegated Dismissal:", ToString(c.CodeScanningDelegatedAlertDismissal)))
-	}
+		writeLine(fmt.Sprintf(labelFmt, "Code Scanning Default Setup:", ToString(c.CodeScanningDefaultSetup)))
+		if c.CodeScanningDelegatedAlertDismissal != nil {
+			writeLine(fmt.Sprintf(labelFmt, "Code Scanning Delegated Dismissal:", ToString(c.CodeScanningDelegatedAlertDismissal)))
+		}
 
-	r.writeLine(fmt.Sprintf(labelFmt, "Secret Scanning:", ToString(c.SecretScanning)))
-	r.writeLine(fmt.Sprintf(labelFmt, "Secret Scanning Push Protection:", ToString(c.SecretScanningPushProtection)))
-	if c.SecretScanningDelegatedBypass != nil {
-		r.writeLine(fmt.Sprintf(labelFmt, "Secret Scanning Delegated Bypass:", ToString(c.SecretScanningDelegatedBypass)))
-	}
-	if c.SecretScanningValidityChecks != nil {
-		r.writeLine(fmt.Sprintf(labelFmt, "Secret Scanning Validity Checks:", ToString(c.SecretScanningValidityChecks)))
-	}
-	if c.SecretScanningNonProviderPatterns != nil {
-		r.writeLine(fmt.Sprintf(labelFmt, "Secret Scanning Non-Provider Patterns:", ToString(c.SecretScanningNonProviderPatterns)))
-	}
-	if c.SecretScanningGenericSecrets != nil {
-		r.writeLine(fmt.Sprintf(labelFmt, "Secret Scanning Generic Secrets:", ToString(c.SecretScanningGenericSecrets)))
-	}
-	if c.SecretScanningDelegatedAlertDismissal != nil {
-		r.writeLine(fmt.Sprintf(labelFmt, "Secret Scanning Delegated Dismissal:", ToString(c.SecretScanningDelegatedAlertDismissal)))
-	}
+		writeLine(fmt.Sprintf(labelFmt, "Secret Scanning:", ToString(c.SecretScanning)))
+		writeLine(fmt.Sprintf(labelFmt, "Secret Scanning Push Protection:", ToString(c.SecretScanningPushProtection)))
+		if c.SecretScanningDelegatedBypass != nil {
+			writeLine(fmt.Sprintf(labelFmt, "Secret Scanning Delegated Bypass:", ToString(c.SecretScanningDelegatedBypass)))
+		}
+		if c.SecretScanningValidityChecks != nil {
+			writeLine(fmt.Sprintf(labelFmt, "Secret Scanning Validity Checks:", ToString(c.SecretScanningValidityChecks)))
+		}
+		if c.SecretScanningNonProviderPatterns != nil {
+			writeLine(fmt.Sprintf(labelFmt, "Secret Scanning Non-Provider Patterns:", ToString(c.SecretScanningNonProviderPatterns)))
+		}
+		if c.SecretScanningGenericSecrets != nil {
+			writeLine(fmt.Sprintf(labelFmt, "Secret Scanning Generic Secrets:", ToString(c.SecretScanningGenericSecrets)))
+		}
+		if c.SecretScanningDelegatedAlertDismissal != nil {
+			writeLine(fmt.Sprintf(labelFmt, "Secret Scanning Delegated Dismissal:", ToString(c.SecretScanningDelegatedAlertDismissal)))
+		}
 
-	r.writeLine(fmt.Sprintf(labelFmt, "Private Vulnerability Reporting:", ToString(c.PrivateVulnerabilityReporting)))
+		writeLine(fmt.Sprintf(labelFmt, "Private Vulnerability Reporting:", ToString(c.PrivateVulnerabilityReporting)))
 
-	r.writeLine(fmt.Sprintf(labelFmt, "URL:", ToString(c.HTMLURL)))
-	r.writeLine(fmt.Sprintf(labelFmt, "Created:", ToString(c.CreatedAt)))
-	r.writeLine(fmt.Sprintf(labelFmt, "Updated:", ToString(c.UpdatedAt)))
-	return nil
+		writeLine(fmt.Sprintf(labelFmt, "URL:", ToString(c.HTMLURL)))
+		writeLine(fmt.Sprintf(labelFmt, "Created:", ToString(c.CreatedAt)))
+		writeLine(fmt.Sprintf(labelFmt, "Updated:", ToString(c.UpdatedAt)))
+	})
 }
 
 // RenderDefaultCodeSecurityConfigurations renders default configurations as a table.

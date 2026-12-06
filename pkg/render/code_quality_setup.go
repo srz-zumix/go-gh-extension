@@ -1,15 +1,13 @@
 package render
 
 import (
-	"fmt"
 	"strings"
 
 	"github.com/srz-zumix/go-gh-extension/pkg/gh/client"
 )
 
-// RenderCodeQualitySetup renders a code quality setup configuration.
+// RenderCodeQualitySetup renders a code quality setup configuration as a field/value table.
 func (r *Renderer) RenderCodeQualitySetup(setup *client.CodeQualitySetup) error {
-	r.warnMarkdownUnsupported()
 	if r.exporter != nil {
 		return r.RenderExportedData(setup)
 	}
@@ -17,19 +15,14 @@ func (r *Renderer) RenderCodeQualitySetup(setup *client.CodeQualitySetup) error 
 		return nil
 	}
 
-	labelFmt := "%-15s %s"
-	runnerLabel := ""
-	if setup.RunnerLabel != nil {
-		runnerLabel = *setup.RunnerLabel
+	table := r.newTableWriter([]string{"FIELD", "VALUE"})
+	table.Append([]string{"State", setup.State})
+	table.Append([]string{"Languages", strings.Join(setup.Languages, ", ")})
+	table.Append([]string{"Runner Type", setup.RunnerType})
+	if setup.RunnerLabel != nil && *setup.RunnerLabel != "" {
+		table.Append([]string{"Runner Label", *setup.RunnerLabel})
 	}
-
-	r.writeLine(fmt.Sprintf(labelFmt, "State:", setup.State))
-	r.writeLine(fmt.Sprintf(labelFmt, "Languages:", strings.Join(setup.Languages, ", ")))
-	r.writeLine(fmt.Sprintf(labelFmt, "Runner Type:", setup.RunnerType))
-	if runnerLabel != "" {
-		r.writeLine(fmt.Sprintf(labelFmt, "Runner Label:", runnerLabel))
-	}
-	r.writeLine(fmt.Sprintf(labelFmt, "Schedule:", setup.Schedule))
-	r.writeLine(fmt.Sprintf(labelFmt, "Updated At:", setup.UpdatedAt))
-	return nil
+	table.Append([]string{"Schedule", setup.Schedule})
+	table.Append([]string{"Updated At", setup.UpdatedAt})
+	return table.Render()
 }
