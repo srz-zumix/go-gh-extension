@@ -39,10 +39,13 @@ render their detail fields as a `FIELD`/`VALUE` table in both text and Markdown
 formats. `RenderDependabotAlert`, `RenderCodeSecurityConfiguration`, the other
 Code Scanning detail renderers, `RenderSBOMPackagesVersionList`, and
 `RenderSBOMReportGeneration` use fenced code blocks when Markdown is enabled.
-Render functions without a Markdown representation, such as other detail
-views, name lists, and DOT, draw.io, Mermaid, or tree graphs, keep their default
-format. When Markdown is enabled, the first such call on a renderer logs a
-warning that names the function. No warning is logged while an exporter is set.
+Workflow dependency trees, DOT, draw.io, and Mermaid output also use fenced
+code blocks; Mermaid blocks render as diagrams. Name renderers output Markdown
+bullet lists. Render functions without a Markdown representation, such as other
+detail views and generic DOT, draw.io, Mermaid, or tree graphs, keep their
+default format. When Markdown is enabled, the first such call on a renderer logs
+a warning that names the function. No warning is logged while an exporter is
+set.
 
 ## Output format flags
 

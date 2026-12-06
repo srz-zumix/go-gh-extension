@@ -67,12 +67,12 @@ func TestRenderCodeQualitySetupMarkdown(t *testing.T) {
 	}
 
 	logs = captureLogs(t, func() {
-		err = r.Renderer.RenderNames([]string{"example"})
+		err = renderUnsupportedMarkdownExample(&r.Renderer)
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(logs, "markdown output is not supported") || !strings.Contains(logs, "function=RenderNames") {
+	if !strings.Contains(logs, "markdown output is not supported") || !strings.Contains(logs, "function=RenderDotGraphEdge") {
 		t.Fatalf("subsequent unsupported renderer did not warn: %s", logs)
 	}
 }

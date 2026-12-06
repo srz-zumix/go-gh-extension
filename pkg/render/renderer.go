@@ -145,6 +145,10 @@ func (r *Renderer) renderDetailText(render func(func(string))) error {
 }
 
 func (r *Renderer) writeMarkdownCodeBlock(content string) error {
+	return r.writeMarkdownCodeBlockWithInfo(content, "")
+}
+
+func (r *Renderer) writeMarkdownCodeBlockWithInfo(content, info string) error {
 	fenceLength, run := 3, 0
 	// The fence must be longer than any backtick run in the content.
 	for _, c := range content {
@@ -161,7 +165,7 @@ func (r *Renderer) writeMarkdownCodeBlock(content string) error {
 	if content != "" && !strings.HasSuffix(content, "\n") {
 		content += "\n"
 	}
-	block := "\n\n" + fence + "\n" + content + fence + "\n\n"
+	block := "\n\n" + fence + info + "\n" + content + fence + "\n\n"
 	n, err := io.WriteString(r.IO.Out, block)
 	if err != nil {
 		return err

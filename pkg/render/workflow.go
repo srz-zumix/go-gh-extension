@@ -1,10 +1,12 @@
 package render
 
 import (
+	"bytes"
 	"fmt"
 	"sort"
 	"strings"
 
+	"github.com/cli/cli/v2/pkg/iostreams"
 	"github.com/cli/go-gh/v2/pkg/repository"
 	"github.com/ddddddO/gtree"
 	"github.com/srz-zumix/go-gh-extension/pkg/parser"
@@ -241,9 +243,11 @@ func buildWorkflowDepGtreeNode(node *gtree.Node, dep parser.WorkflowDependency, 
 // using box-drawing characters (├──, └──, │). Root nodes are dependency sources that are
 // not referenced by any other dependency. Recursive action deps are shown as subtrees.
 func (r *Renderer) RenderTreeWorkflowDependencies(deps []parser.WorkflowDependency) error {
-	r.warnMarkdownUnsupported()
 	if r.exporter != nil {
 		return r.RenderExportedData(deps)
+	}
+	if r.Markdown {
+		return r.renderWorkflowDependenciesMarkdown(deps, (*Renderer).RenderTreeWorkflowDependencies, "")
 	}
 	if len(deps) == 0 {
 		r.writeLine("No workflow dependencies.")
@@ -291,9 +295,11 @@ func (r *Renderer) RenderTreeWorkflowDependencies(deps []parser.WorkflowDependen
 // RenderDotWorkflowDependencies renders workflow dependencies as a Graphviz DOT digraph.
 // Node attributes include a tooltip with the runs.using value when available.
 func (r *Renderer) RenderDotWorkflowDependencies(deps []parser.WorkflowDependency) error {
-	r.warnMarkdownUnsupported()
 	if r.exporter != nil {
 		return r.RenderExportedData(deps)
+	}
+	if r.Markdown {
+		return r.renderWorkflowDependenciesMarkdown(deps, (*Renderer).RenderDotWorkflowDependencies, "")
 	}
 
 	r.writeLine("digraph {")
@@ -357,9 +363,11 @@ func (r *Renderer) RenderDotWorkflowDependencies(deps []parser.WorkflowDependenc
 
 // RenderDrawioWorkflowDependencies renders workflow dependencies as a draw.io XML document
 func (r *Renderer) RenderDrawioWorkflowDependencies(deps []parser.WorkflowDependency) error {
-	r.warnMarkdownUnsupported()
 	if r.exporter != nil {
 		return r.RenderExportedData(deps)
+	}
+	if r.Markdown {
+		return r.renderWorkflowDependenciesMarkdown(deps, (*Renderer).RenderDrawioWorkflowDependencies, "")
 	}
 
 	// Build a set of dep sources for resolving action references
@@ -538,8 +546,34 @@ func (r *Renderer) RenderMarkdownWorkflowDependencies(deps []parser.WorkflowDepe
 // RenderMermaidWorkflowDependencies renders workflow dependencies as a Mermaid flowchart.
 // When a node has a runs.using value, it is shown as a second line in the node label.
 func (r *Renderer) RenderMermaidWorkflowDependencies(deps []parser.WorkflowDependency) error {
-	r.warnMarkdownUnsupported()
+	if r.exporter != nil {
+		return r.RenderExportedData(deps)
+	}
+	if r.Markdown {
+		return r.renderWorkflowDependenciesMarkdown(deps, (*Renderer).renderMermaidWorkflowDependencies, "mermaid")
+	}
 	return r.renderMermaidWorkflowDependencies(deps)
+}
+
+type workflowMarkdownBuffer struct {
+	bytes.Buffer
+	fd uintptr
+}
+
+func (b *workflowMarkdownBuffer) Fd() uintptr {
+	return b.fd
+}
+
+func (r *Renderer) renderWorkflowDependenciesMarkdown(deps []parser.WorkflowDependency, render func(*Renderer, []parser.WorkflowDependency) error, info string) error {
+	output := &workflowMarkdownBuffer{fd: r.IO.Out.Fd()}
+	raw := &Renderer{IO: &iostreams.IOStreams{Out: output}, Color: r.Color}
+	if err := render(raw, deps); err != nil {
+		return err
+	}
+	if output.Len() == 0 {
+		return nil
+	}
+	return r.writeMarkdownCodeBlockWithInfo(output.String(), info)
 }
 
 func (r *Renderer) renderMermaidWorkflowDependencies(deps []parser.WorkflowDependency) error {

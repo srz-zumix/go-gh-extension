@@ -1,6 +1,7 @@
 package render
 
 import (
+	"io"
 	"strings"
 
 	"github.com/srz-zumix/go-gh-extension/pkg/gh"
@@ -15,7 +16,6 @@ func getNames(items any) []string {
 }
 
 func (r *Renderer) RenderNames(items any) error {
-	r.warnMarkdownUnsupported()
 	names := getNames(items)
 	if r.exporter != nil {
 		return r.RenderExportedData(names)
@@ -25,13 +25,15 @@ func (r *Renderer) RenderNames(items any) error {
 		return nil
 	}
 
+	if r.Markdown {
+		return r.writeMarkdownNameList(names)
+	}
 	r.writeLine(strings.Join(names, "\n"))
 	return nil
 }
 
-// RenderNamesWithSeparator renders the names joined by the specified separator
+// RenderNamesWithSeparator renders names joined by sep in text mode and as a Markdown list otherwise.
 func (r *Renderer) RenderNamesWithSeparator(items any, sep string) error {
-	r.warnMarkdownUnsupported()
 	names := getNames(items)
 	if r.exporter != nil {
 		return r.RenderExportedData(names)
@@ -41,6 +43,9 @@ func (r *Renderer) RenderNamesWithSeparator(items any, sep string) error {
 		return nil
 	}
 
+	if r.Markdown {
+		return r.writeMarkdownNameList(names)
+	}
 	r.writeLine(strings.Join(names, sep))
 	return nil
 }
@@ -48,7 +53,6 @@ func (r *Renderer) RenderNamesWithSeparator(items any, sep string) error {
 // RenderVersionedNames renders versioned names (name@ref) for ActionReference slices.
 // For other types, falls back to RenderNames.
 func (r *Renderer) RenderVersionedNames(items any) error {
-	r.warnMarkdownUnsupported()
 	switch v := items.(type) {
 	case []parser.ActionReference:
 		names := make([]string, len(v))
@@ -58,9 +62,35 @@ func (r *Renderer) RenderVersionedNames(items any) error {
 		if r.exporter != nil {
 			return r.RenderExportedData(names)
 		}
+		if r.Markdown {
+			return r.writeMarkdownNameList(names)
+		}
 		r.writeLine(strings.Join(names, "\n"))
 	default:
 		return r.RenderNames(items)
+	}
+	return nil
+}
+
+func (r *Renderer) writeMarkdownNameList(names []string) error {
+	if len(names) == 0 {
+		return nil
+	}
+	lines := make([]string, len(names))
+	for i, name := range names {
+		name = markdownCells([]string{name})[0]
+		for _, character := range []string{"*", "_", "[", "]", "!", "~"} {
+			name = strings.ReplaceAll(name, character, "\\"+character)
+		}
+		lines[i] = "- " + name
+	}
+	output := "\n" + strings.Join(lines, "\n") + "\n\n"
+	n, err := io.WriteString(r.IO.Out, output)
+	if err != nil {
+		return err
+	}
+	if n < len(output) {
+		return io.ErrShortWrite
 	}
 	return nil
 }
