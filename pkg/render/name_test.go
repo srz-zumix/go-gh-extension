@@ -23,6 +23,14 @@ func TestRenderNamesMarkdownList(t *testing.T) {
 		{Name: "left|right"},
 		{Name: "<tag>"},
 		{Name: "line\nbreak"},
+		{Name: "# urgent"},
+		{Name: "- urgent"},
+		{Name: "+ urgent"},
+		{Name: "> urgent"},
+		{Name: "1. urgent"},
+		{Name: "2) urgent"},
+		{Name: "==="},
+		{Name: "    indented"},
 	}
 	want := "\n" +
 		"- actions/checkout@v4\n" +
@@ -32,7 +40,15 @@ func TestRenderNamesMarkdownList(t *testing.T) {
 		"- \\`code\\`\n" +
 		"- left\\|right\n" +
 		"- &lt;tag&gt;\n" +
-		"- line<br>break\n\n"
+		"- line<br>break\n" +
+		"- \\# urgent\n" +
+		"- \\- urgent\n" +
+		"- \\+ urgent\n" +
+		"- &gt; urgent\n" +
+		"- 1\\. urgent\n" +
+		"- 2\\) urgent\n" +
+		"- \\===\n" +
+		"- &#32;&#32;&#32;&#32;indented\n\n"
 	r := NewStringRenderer(nil)
 	r.Renderer.Markdown = true
 	var err error
