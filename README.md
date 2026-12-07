@@ -5,7 +5,8 @@ Go library for the GitHub CLI extension
 ## Table output
 
 Tables created by a `Renderer` use a text table by default. Set
-`RendererOptions.Format` to `render.FormatMarkdown` to switch every table
+`RendererOptions.Format` to `render.FormatMarkdown` or
+`render.FormatMarkdownShort` (`md`) to switch every table
 rendered by that renderer, including the built-in `Render*` functions, to
 tablewriter's standard Markdown renderer. `NewRenderer` resolves the format
 into `Renderer.Markdown`, which can also be set directly, for example on a
@@ -34,10 +35,11 @@ table renderers ignore them. The first such error is retained for the
 lifetime of the table; create a new table to retry after an output failure.
 `Append` continues to log and discard underlying append errors.
 
-`RenderCodeQualitySetup` and `RenderCodeScanningDefaultSetupConfiguration`
-render their detail fields as a `FIELD`/`VALUE` table in both text and Markdown
-formats. `RenderDependabotAlert`, `RenderCodeSecurityConfiguration`, the other
-Code Scanning detail renderers, `RenderSBOMPackagesVersionList`,
+`RenderCodeQualitySetup`, `RenderCodeScanningDefaultSetupConfiguration`, and
+`RenderRepositorySecurityFeatureStatus` render their detail fields as a
+`FIELD`/`VALUE` table in both text and Markdown formats. `RenderDependabotAlert`,
+`RenderSecretScanningAlert`, `RenderCodeSecurityConfiguration`, the other Code
+Scanning detail renderers, `RenderSBOMPackagesVersionList`,
 `RenderSBOMReportGeneration`, and `RenderDependencyGraphSnapshotResult` use
 fenced code blocks when Markdown is enabled.
 Workflow dependency trees, DOT, draw.io, and Mermaid output also use fenced
@@ -50,7 +52,7 @@ set.
 
 ## Output format flags
 
-`cmdflags.AddRendererFormatFlags` registers `--format {json|markdown}`, `--jq`,
+`cmdflags.AddRendererFormatFlags` registers `--format {json|markdown|md}`, `--jq`,
 and `--template`, and stores the selection in `render.RendererOptions`:
 
 ```go
@@ -61,12 +63,11 @@ cmd := &cobra.Command{
         return r.RenderUserWithRole(users)
     },
 }
-if err := cmdflags.AddRendererFormatFlags(cmd, &renderOptions); err != nil {
-    return err
-}
+cmdflags.AddRendererFormatFlags(cmd, &renderOptions)
 ```
 
-Without `--format`, output is a text table. `--format json` sets `Exporter`,
-and `--format markdown` sets `Format` to `render.FormatMarkdown`. `--jq` and `--template` are accepted
-only with `--format json`. The options are populated in `PreRunE`, so create
-the renderer in `RunE`.
+Without `--format`, output is a text table. `--format json` sets `Exporter`;
+`--format markdown` and `--format md` set `Format` to `render.FormatMarkdown`
+and `render.FormatMarkdownShort`, respectively. `--jq` and `--template` are
+accepted only with `--format json`. The options are populated in `PreRunE`, so
+create the renderer in `RunE`.

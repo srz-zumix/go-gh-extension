@@ -120,7 +120,11 @@ func SetupFormatFlagWithNonJSONFormats(cmd *cobra.Command, options *render.Rende
 }
 
 // AddFormatFlags is a helper that combines cmdutil.AddFormatFlags with SetupFormatFlagWithNonJSONFormats for convenience. See those functions for details.
-func AddFormatFlags(cmd *cobra.Command, options *render.RendererOptions, defaultValue string, additionalFormats []string) error {
+// It registers the "format" flag itself, so the setup cannot fail at runtime; a failure
+// indicates a programming error and causes a panic.
+func AddFormatFlags(cmd *cobra.Command, options *render.RendererOptions, defaultValue string, additionalFormats []string) {
 	cmdutil.AddFormatFlags(cmd, &options.Exporter)
-	return SetupFormatFlagWithNonJSONFormats(cmd, options, defaultValue, additionalFormats)
+	if err := SetupFormatFlagWithNonJSONFormats(cmd, options, defaultValue, additionalFormats); err != nil {
+		panic(fmt.Sprintf("AddFormatFlags: %v", err))
+	}
 }

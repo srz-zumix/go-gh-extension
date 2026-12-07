@@ -53,12 +53,16 @@ var ColorFlags = []string{
 // FormatMarkdown is the RendererOptions.Format value that selects Markdown output.
 const FormatMarkdown = "markdown"
 
+// FormatMarkdownShort is the short form of FormatMarkdown.
+const FormatMarkdownShort = "md"
+
 // RendererOptions configures the output produced by a Renderer.
 type RendererOptions struct {
 	// Exporter writes structured data (such as JSON) instead of human-readable output when set.
 	Exporter cmdutil.Exporter
-	// Format selects the human-readable output format. FormatMarkdown renders
-	// supported output as Markdown; any other value keeps the default text output.
+	// Format selects the human-readable output format. FormatMarkdown and
+	// FormatMarkdownShort render supported output as Markdown; other values keep
+	// the default text output.
 	Format string
 }
 
@@ -66,7 +70,7 @@ type RendererOptions struct {
 func NewRenderer(options RendererOptions) *Renderer {
 	return &Renderer{
 		IO:       iostreams.System(),
-		Markdown: options.Format == FormatMarkdown,
+		Markdown: options.Format == FormatMarkdown || options.Format == FormatMarkdownShort,
 		exporter: options.Exporter,
 	}
 }
