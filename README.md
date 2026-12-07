@@ -42,13 +42,13 @@ lifetime of the table; create a new table to retry after an output failure.
 Scanning detail renderers, `RenderSBOMPackagesVersionList`,
 `RenderSBOMReportGeneration`, and `RenderDependencyGraphSnapshotResult` use
 fenced code blocks when Markdown is enabled.
-Workflow dependency trees, DOT, draw.io, and Mermaid output also use fenced
-code blocks; Mermaid blocks render as diagrams. Name renderers output Markdown
-bullet lists. Render functions without a Markdown representation, such as other
-detail views and generic DOT, draw.io, Mermaid, or tree graphs, keep their
-default format. When Markdown is enabled, the first such call on a renderer logs
-a warning that names the function. No warning is logged while an exporter is
-set.
+Workflow dependency trees, DOT, draw.io, and Mermaid output, as well as generic
+DOT, draw.io, and Mermaid graphs, also use fenced code blocks; Mermaid blocks
+render as diagrams. Name renderers output Markdown bullet lists. Render functions
+without a Markdown representation, such as other detail views and team trees,
+keep their default format. When Markdown is enabled, the first such call on a
+renderer logs a warning that names the function. No warning is logged while an
+exporter is set.
 
 ## Output format flags
 

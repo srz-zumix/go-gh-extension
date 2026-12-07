@@ -1,9 +1,15 @@
 package render
 
 import (
+	"encoding/json"
+	"errors"
+	"io"
+	"reflect"
 	"strings"
 	"testing"
 
+	"github.com/cli/cli/v2/pkg/cmdutil"
+	"github.com/google/go-github/v93/github"
 	"github.com/srz-zumix/go-gh-extension/pkg/gh"
 	"github.com/srz-zumix/go-gh-extension/pkg/parser"
 	"github.com/stretchr/testify/assert"
@@ -82,6 +88,138 @@ func TestRenderDrawioGraphEdge_Empty(t *testing.T) {
 	got := sr.Stdout.String()
 	assert.Contains(t, got, `<mxfile host="gh-deps-kit">`)
 	assert.Contains(t, got, `</mxfile>`)
+}
+
+func TestRenderGraphEdgeMarkdown(t *testing.T) {
+	edges := []gh.GraphEdge{{
+		From: &github.Label{Name: "sample````source"},
+		To:   &github.Label{Name: "sample-target"},
+	}}
+	for _, tt := range []struct {
+		name   string
+		info   string
+		render func(*Renderer, []gh.GraphEdge) error
+	}{
+		{"mermaid", "mermaid", (*Renderer).RenderMermaidGraphEdge},
+		{"dot", "", (*Renderer).RenderDotGraphEdge},
+		{"drawio", "", (*Renderer).RenderDrawioGraphEdge},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			for _, input := range []struct {
+				name  string
+				edges []gh.GraphEdge
+				fence string
+			}{
+				{"fence collision", edges, "`````"},
+				{"empty", nil, "```"},
+			} {
+				raw := NewStringRenderer(nil)
+				if err := tt.render(&raw.Renderer, input.edges); err != nil {
+					t.Fatal(err)
+				}
+				if input.edges != nil && !strings.Contains(raw.Stdout.String(), "````") {
+					t.Fatalf("raw output does not exercise a fence collision: %q", raw.Stdout.String())
+				}
+				for _, dispatch := range []bool{false, true} {
+					name := input.name + "/" + map[bool]string{false: "direct", true: "dispatcher"}[dispatch]
+					t.Run(name, func(t *testing.T) {
+						r := NewStringRenderer(nil)
+						r.Renderer.Markdown = true
+						r.Renderer.writeLine("before")
+						var err error
+						logs := captureLogs(t, func() {
+							if dispatch {
+								err = r.Renderer.RenderGraphEdge(tt.name, input.edges)
+							} else {
+								err = tt.render(&r.Renderer, input.edges)
+							}
+						})
+						if err != nil {
+							t.Fatal(err)
+						}
+						r.Renderer.writeLine("after")
+						want := "before\n\n\n" + input.fence + tt.info + "\n" + raw.Stdout.String() + input.fence + "\n\nafter\n"
+						if got := r.Stdout.String(); got != want {
+							t.Errorf("Markdown output = %q, want %q", got, want)
+						}
+						if strings.Contains(logs, "markdown output is not supported") {
+							t.Fatalf("unexpected Markdown warning: %s", logs)
+						}
+						logs = captureLogs(t, func() {
+							err = renderUnsupportedMarkdownExample(&r.Renderer)
+						})
+						if err != nil || !strings.Contains(logs, "function=RenderPermission") {
+							t.Fatalf("subsequent unsupported renderer: error = %v, logs = %s", err, logs)
+						}
+					})
+				}
+			}
+			t.Run("exporter", func(t *testing.T) {
+				r := NewStringRenderer(cmdutil.NewJSONExporter())
+				r.Renderer.Markdown = true
+				if err := tt.render(&r.Renderer, edges); err != nil {
+					t.Fatal(err)
+				}
+				expected, err := json.Marshal(edges)
+				if err != nil {
+					t.Fatal(err)
+				}
+				var got, want any
+				if err := json.Unmarshal(r.Stdout.Bytes(), &got); err != nil {
+					t.Fatalf("invalid exported JSON %q: %v", r.Stdout.String(), err)
+				}
+				if err := json.Unmarshal(expected, &want); err != nil {
+					t.Fatal(err)
+				}
+				if !reflect.DeepEqual(got, want) {
+					t.Errorf("exported JSON = %#v, want %#v", got, want)
+				}
+			})
+			t.Run("exporter error", func(t *testing.T) {
+				failure := errors.New("export failed")
+				r := NewStringRenderer(failingDiffExporter{err: failure})
+				r.Renderer.Markdown = true
+				if err := tt.render(&r.Renderer, nil); !errors.Is(err, failure) {
+					t.Errorf("export error = %v, want %v", err, failure)
+				}
+			})
+			failure := errors.New("output failed")
+			for _, output := range []struct {
+				name string
+				err  error
+				want error
+			}{
+				{"write error", failure, failure},
+				{"short write", nil, io.ErrShortWrite},
+			} {
+				t.Run(output.name, func(t *testing.T) {
+					r := NewStringRenderer(nil)
+					r.Renderer.Markdown = true
+					r.Renderer.IO.Out = &failingTableOutput{err: output.err}
+					if err := tt.render(&r.Renderer, edges); !errors.Is(err, output.want) {
+						t.Errorf("output error = %v, want %v", err, output.want)
+					}
+				})
+			}
+		})
+	}
+}
+
+func TestRenderMarkdownGraphEdgeUnchanged(t *testing.T) {
+	edges := []gh.GraphEdge{{From: &github.Label{Name: "sample-a"}, To: &github.Label{Name: "sample-b"}}}
+	raw := NewStringRenderer(nil)
+	if err := raw.Renderer.RenderMermaidGraphEdge(edges); err != nil {
+		t.Fatal(err)
+	}
+	r := NewStringRenderer(nil)
+	r.Renderer.Markdown = true
+	if err := r.Renderer.RenderMarkdownGraphEdge(edges); err != nil {
+		t.Fatal(err)
+	}
+	want := "```mermaid\n" + raw.Stdout.String() + "```\n"
+	if got := r.Stdout.String(); got != want {
+		t.Errorf("explicit Markdown output = %q, want %q", got, want)
+	}
 }
 
 func TestWriteDrawioGraph_Tooltip(t *testing.T) {
