@@ -10,7 +10,6 @@ import (
 
 	"github.com/cli/cli/v2/pkg/cmdutil"
 	"github.com/cli/go-gh/v2/pkg/repository"
-	"github.com/srz-zumix/go-gh-extension/pkg/gh"
 	"github.com/srz-zumix/go-gh-extension/pkg/parser"
 )
 
@@ -68,12 +67,12 @@ func TestRenderWorkflowDependenciesMarkdown(t *testing.T) {
 						t.Fatalf("unexpected Markdown warning: %s", logs)
 					}
 					logs = captureLogs(t, func() {
-						err = r.Renderer.RenderDotGraphEdge([]gh.GraphEdge{{From: "sample-from", To: "sample-to"}})
+						err = renderUnsupportedMarkdownExample(&r.Renderer)
 					})
 					if err != nil {
 						t.Fatal(err)
 					}
-					if !strings.Contains(logs, "function=RenderDotGraphEdge") {
+					if !strings.Contains(logs, "function=RenderPermission") {
 						t.Fatalf("subsequent unsupported renderer did not warn: %s", logs)
 					}
 				})

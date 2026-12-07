@@ -243,16 +243,16 @@ func TestRendererMarkdownUnsupportedWarning(t *testing.T) {
 		wantWarn bool
 	}{
 		{"unsupported function warns once", true, false, func(r *Renderer) error {
-			if err := r.RenderDotGraphEdge(edges); err != nil {
+			if err := renderUnsupportedMarkdownExample(r); err != nil {
 				return err
 			}
-			return r.RenderMermaidGraphEdge(edges)
+			return r.RenderPermission(nil)
 		}, true},
 		{"markdown disabled", false, false, func(r *Renderer) error {
-			return r.RenderNames([]*github.Label{{Name: "example"}})
+			return renderUnsupportedMarkdownExample(r)
 		}, false},
 		{"exporter output", true, true, func(r *Renderer) error {
-			return r.RenderNames([]*github.Label{{Name: "example"}})
+			return renderUnsupportedMarkdownExample(r)
 		}, false},
 		{"table output", true, false, func(r *Renderer) error {
 			return r.RenderUserWithRole([]*github.User{{Login: github.Ptr("example-user")}})
@@ -274,7 +274,7 @@ func TestRendererMarkdownUnsupportedWarning(t *testing.T) {
 			if got := strings.Count(logs, message); got != map[bool]int{false: 0, true: 1}[tt.wantWarn] {
 				t.Fatalf("warning count = %d, logs:\n%s", got, logs)
 			}
-			if tt.wantWarn && !strings.Contains(logs, "function=RenderDotGraphEdge") {
+			if tt.wantWarn && !strings.Contains(logs, "function=RenderPermission") {
 				t.Errorf("warning does not name the render function:\n%s", logs)
 			}
 		})
@@ -282,7 +282,7 @@ func TestRendererMarkdownUnsupportedWarning(t *testing.T) {
 }
 
 func renderUnsupportedMarkdownExample(r *Renderer) error {
-	return r.RenderDotGraphEdge([]gh.GraphEdge{{From: "example/from", To: "example/to"}})
+	return r.RenderPermission(nil)
 }
 
 type noopExporter struct{}

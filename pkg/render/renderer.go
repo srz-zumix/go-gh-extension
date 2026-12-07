@@ -148,6 +148,27 @@ func (r *Renderer) renderDetailText(render func(func(string))) error {
 	return r.writeMarkdownCodeBlock(content.String())
 }
 
+type markdownOutputBuffer struct {
+	bytes.Buffer
+	fd uintptr
+}
+
+func (b *markdownOutputBuffer) Fd() uintptr {
+	return b.fd
+}
+
+func (r *Renderer) renderBufferedMarkdown(info string, render func(*Renderer) error) error {
+	output := &markdownOutputBuffer{fd: r.IO.Out.Fd()}
+	raw := &Renderer{IO: &iostreams.IOStreams{Out: output}, Color: r.Color}
+	if err := render(raw); err != nil {
+		return err
+	}
+	if output.Len() == 0 {
+		return nil
+	}
+	return r.writeMarkdownCodeBlockWithInfo(output.String(), info)
+}
+
 func (r *Renderer) writeMarkdownCodeBlock(content string) error {
 	return r.writeMarkdownCodeBlockWithInfo(content, "")
 }

@@ -341,7 +341,7 @@ func assertUnsupportedRendererStillWarns(t *testing.T, r *Renderer) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(logs, "markdown output is not supported") || !strings.Contains(logs, "function=RenderDotGraphEdge") {
+	if !strings.Contains(logs, "markdown output is not supported") || !strings.Contains(logs, "function=RenderPermission") {
 		t.Fatalf("subsequent unsupported renderer did not warn: %s", logs)
 	}
 }
