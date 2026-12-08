@@ -115,6 +115,9 @@ func (r *Renderer) RenderPushRuleBypassRequestDetail(request *client.PushRuleByp
 	if r.exporter != nil {
 		return r.RenderExportedData(request)
 	}
+	if request == nil {
+		return nil
+	}
 
 	getter := NewPushRuleBypassRequestFieldGetters()
 	r.writeLine(fmt.Sprintf("Bypass Request Number: %s (ID: %s)", ToString(request.Number), ToString(request.ID)))
