@@ -219,23 +219,24 @@ func TestRenderCodeSecurityConfigurationOutputErrors(t *testing.T) {
 }
 
 func TestRenderCodeSecurityConfigurationNestedMarkdown(t *testing.T) {
-	config := &github.CodeSecurityConfiguration{Name: "sample", Description: "short"}
+	config := &github.CodeSecurityConfiguration{
+		Name:         "sample",
+		Description:  strings.Repeat("long value ", 20) + "\n```\n# literal heading\n``````\nlast  ",
+		CodeSecurity: github.Ptr("enabled"),
+	}
 	body := NewStringRenderer(nil)
-	body.Renderer.Markdown = true
 	if err := body.Renderer.RenderCodeSecurityConfiguration(config); err != nil {
 		t.Fatal(err)
 	}
 	for _, tt := range []struct {
-		name    string
-		prefix  string
-		warning string
-		render  func(*Renderer) error
+		name   string
+		prefix string
+		render func(*Renderer, *github.CodeSecurityConfiguration) error
 	}{
 		{
 			"default",
-			"Default For:    all\n\n",
-			"RenderDefaultCodeSecurityConfiguration",
-			func(r *Renderer) error {
+			"Default For:    all\n",
+			func(r *Renderer, config *github.CodeSecurityConfiguration) error {
 				return r.RenderDefaultCodeSecurityConfiguration(&github.CodeSecurityConfigurationWithDefaultForNewRepos{
 					DefaultForNewRepos: github.Ptr("all"), Configuration: config,
 				})
@@ -243,9 +244,8 @@ func TestRenderCodeSecurityConfigurationNestedMarkdown(t *testing.T) {
 		},
 		{
 			"repository",
-			"State:     attached\n\n",
-			"RenderRepositoryCodeSecurityConfiguration",
-			func(r *Renderer) error {
+			"State:     attached\n",
+			func(r *Renderer, config *github.CodeSecurityConfiguration) error {
 				return r.RenderRepositoryCodeSecurityConfiguration(&github.RepositoryCodeSecurityConfiguration{
 					State: github.Ptr("attached"), Configuration: config,
 				})
@@ -253,32 +253,170 @@ func TestRenderCodeSecurityConfigurationNestedMarkdown(t *testing.T) {
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			r := NewStringRenderer(nil)
-			r.Renderer.Markdown = true
-			var err error
-			logs := captureLogs(t, func() {
-				err = tt.render(&r.Renderer)
-			})
-			if err != nil {
-				t.Fatal(err)
-			}
-			if got, want := r.Stdout.String(), tt.prefix+body.Stdout.String(); got != want {
-				t.Errorf("nested output = %q, want %q", got, want)
-			}
-			if strings.Count(logs, "markdown output is not supported") != 1 || !strings.Contains(logs, "function="+tt.warning) {
-				t.Errorf("unexpected nested warning: %q", logs)
-			}
-
-			failure := errors.New("output failed")
-			failed := NewStringRenderer(nil)
-			failed.Renderer.Markdown = true
-			failed.Renderer.IO.Out = &failingTableOutput{err: failure}
-			captureLogs(t, func() {
-				err = tt.render(&failed.Renderer)
-			})
-			if !errors.Is(err, failure) {
-				t.Errorf("nested output error = %v, want %v", err, failure)
+			for _, input := range []struct {
+				name   string
+				config *github.CodeSecurityConfiguration
+				body   string
+				fence  string
+			}{
+				{"with configuration", config, "\n" + body.Stdout.String(), "```````"},
+				{"without configuration", nil, "", "```"},
+			} {
+				for _, markdown := range []bool{false, true} {
+					name := input.name + "/" + map[bool]string{false: "text", true: "markdown"}[markdown]
+					t.Run(name, func(t *testing.T) {
+						r := NewStringRenderer(nil)
+						r.Renderer.Markdown = markdown
+						var err error
+						logs := captureLogs(t, func() {
+							err = tt.render(&r.Renderer, input.config)
+						})
+						if err != nil {
+							t.Fatal(err)
+						}
+						want := tt.prefix + input.body
+						if markdown {
+							want = "\n\n" + input.fence + "\n" + want + input.fence + "\n\n"
+						}
+						if got := r.Stdout.String(); got != want {
+							t.Errorf("nested output = %q, want %q", got, want)
+						}
+						if strings.Contains(logs, "markdown output is not supported") {
+							t.Fatalf("unexpected Markdown warning: %s", logs)
+						}
+						if markdown {
+							assertUnsupportedRendererStillWarns(t, &r.Renderer)
+						}
+					})
+				}
 			}
 		})
+	}
+}
+
+func TestRenderNestedCodeSecurityConfigurationNilAndExporter(t *testing.T) {
+	config := &github.CodeSecurityConfiguration{Name: "sample", Description: "example detail"}
+	defaultConfig := &github.CodeSecurityConfigurationWithDefaultForNewRepos{
+		DefaultForNewRepos: github.Ptr("all"), Configuration: config,
+	}
+	repositoryConfig := &github.RepositoryCodeSecurityConfiguration{
+		State: github.Ptr("attached"), Configuration: config,
+	}
+	for _, tt := range []struct {
+		name      string
+		value     any
+		render    func(*Renderer) error
+		renderNil func(*Renderer) error
+	}{
+		{
+			"default", defaultConfig,
+			func(r *Renderer) error { return r.RenderDefaultCodeSecurityConfiguration(defaultConfig) },
+			func(r *Renderer) error { return r.RenderDefaultCodeSecurityConfiguration(nil) },
+		},
+		{
+			"repository", repositoryConfig,
+			func(r *Renderer) error { return r.RenderRepositoryCodeSecurityConfiguration(repositoryConfig) },
+			func(r *Renderer) error { return r.RenderRepositoryCodeSecurityConfiguration(nil) },
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			for _, markdown := range []bool{false, true} {
+				t.Run(map[bool]string{false: "nil/text", true: "nil/markdown"}[markdown], func(t *testing.T) {
+					r := NewStringRenderer(nil)
+					r.Renderer.Markdown = markdown
+					var err error
+					logs := captureLogs(t, func() { err = tt.renderNil(&r.Renderer) })
+					if err != nil || r.Stdout.Len() != 0 || strings.Contains(logs, "markdown output is not supported") {
+						t.Errorf("nil input: error = %v, output = %q, logs = %q", err, r.Stdout.String(), logs)
+					}
+				})
+			}
+
+			for _, input := range []struct {
+				name   string
+				value  any
+				render func(*Renderer) error
+			}{
+				{"value", tt.value, tt.render},
+				{"nil", nil, tt.renderNil},
+			} {
+				t.Run("exporter/"+input.name, func(t *testing.T) {
+					r := NewStringRenderer(cmdutil.NewJSONExporter())
+					r.Renderer.Markdown = true
+					if err := input.render(&r.Renderer); err != nil {
+						t.Fatal(err)
+					}
+					expected, err := json.Marshal(input.value)
+					if err != nil {
+						t.Fatal(err)
+					}
+					var got, want any
+					if err := json.Unmarshal(r.Stdout.Bytes(), &got); err != nil {
+						t.Fatalf("invalid exported JSON %q: %v", r.Stdout.String(), err)
+					}
+					if err := json.Unmarshal(expected, &want); err != nil {
+						t.Fatal(err)
+					}
+					if !reflect.DeepEqual(got, want) {
+						t.Errorf("exported JSON = %#v, want %#v", got, want)
+					}
+				})
+			}
+			t.Run("exporter/error", func(t *testing.T) {
+				failure := errors.New("export failed")
+				r := NewStringRenderer(failingDiffExporter{err: failure})
+				r.Renderer.Markdown = true
+				if err := tt.renderNil(&r.Renderer); !errors.Is(err, failure) {
+					t.Errorf("export error = %v, want %v", err, failure)
+				}
+			})
+		})
+	}
+}
+
+func TestRenderNestedCodeSecurityConfigurationOutputErrors(t *testing.T) {
+	for _, tt := range []struct {
+		name   string
+		render func(*Renderer, *github.CodeSecurityConfiguration) error
+	}{
+		{
+			"default",
+			func(r *Renderer, config *github.CodeSecurityConfiguration) error {
+				return r.RenderDefaultCodeSecurityConfiguration(&github.CodeSecurityConfigurationWithDefaultForNewRepos{Configuration: config})
+			},
+		},
+		{
+			"repository",
+			func(r *Renderer, config *github.CodeSecurityConfiguration) error {
+				return r.RenderRepositoryCodeSecurityConfiguration(&github.RepositoryCodeSecurityConfiguration{Configuration: config})
+			},
+		},
+	} {
+		failure := errors.New("output failed")
+		for _, output := range []struct {
+			name string
+			err  error
+			want error
+		}{
+			{"write error", failure, failure},
+			{"short write", nil, io.ErrShortWrite},
+		} {
+			for _, config := range []*github.CodeSecurityConfiguration{nil, {Name: "sample"}} {
+				name := tt.name + "/" + output.name
+				if config == nil {
+					name += "/without configuration"
+				} else {
+					name += "/with configuration"
+				}
+				t.Run(name, func(t *testing.T) {
+					r := NewStringRenderer(nil)
+					r.Renderer.Markdown = true
+					r.Renderer.IO.Out = &failingTableOutput{err: output.err}
+					if err := tt.render(&r.Renderer, config); !errors.Is(err, output.want) {
+						t.Errorf("output error = %v, want %v", err, output.want)
+					}
+				})
+			}
+		}
 	}
 }

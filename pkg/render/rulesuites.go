@@ -86,41 +86,42 @@ func (r *Renderer) RenderRuleSuites(ruleSuites []*client.RuleSuite, headers []st
 	return table.Render()
 }
 
-// RenderRuleSuiteDetail renders detailed information about a single rule suite
+// RenderRuleSuiteDetail renders detailed information about a single rule suite.
+// In Markdown mode, the detail text is wrapped in a fenced code block.
 func (r *Renderer) RenderRuleSuiteDetail(ruleSuite *client.RuleSuite) error {
-	r.warnMarkdownUnsupported()
 	if r.exporter != nil {
 		return r.RenderExportedData(ruleSuite)
 	}
 
-	r.writeLine(fmt.Sprintf("Rule Suite ID: %s", ToString(ruleSuite.ID)))
-	r.writeLine(fmt.Sprintf("Actor: %s (ID: %s)", ToString(ruleSuite.ActorName), ToString(ruleSuite.ActorID)))
-	r.writeLine(fmt.Sprintf("Repository: %s (ID: %s)", ToString(ruleSuite.RepositoryName), ToString(ruleSuite.RepositoryID)))
-	r.writeLine(fmt.Sprintf("Ref: %s", ToString(ruleSuite.Ref)))
-	r.writeLine(fmt.Sprintf("Before SHA: %s", ToString(ruleSuite.BeforeSHA)))
-	r.writeLine(fmt.Sprintf("After SHA: %s", ToString(ruleSuite.AfterSHA)))
-	r.writeLine(fmt.Sprintf("Result: %s", ToString(ruleSuite.Result)))
-	r.writeLine(fmt.Sprintf("Evaluation Result: %s", ToString(ruleSuite.EvaluationResult)))
-	if ruleSuite.PushedAt != nil {
-		r.writeLine(fmt.Sprintf("Pushed At: %s", ruleSuite.PushedAt.String()))
-	}
+	return r.renderDetailText(func(writeLine func(string)) {
+		writeLine(fmt.Sprintf("Rule Suite ID: %s", ToString(ruleSuite.ID)))
+		writeLine(fmt.Sprintf("Actor: %s (ID: %s)", ToString(ruleSuite.ActorName), ToString(ruleSuite.ActorID)))
+		writeLine(fmt.Sprintf("Repository: %s (ID: %s)", ToString(ruleSuite.RepositoryName), ToString(ruleSuite.RepositoryID)))
+		writeLine(fmt.Sprintf("Ref: %s", ToString(ruleSuite.Ref)))
+		writeLine(fmt.Sprintf("Before SHA: %s", ToString(ruleSuite.BeforeSHA)))
+		writeLine(fmt.Sprintf("After SHA: %s", ToString(ruleSuite.AfterSHA)))
+		writeLine(fmt.Sprintf("Result: %s", ToString(ruleSuite.Result)))
+		writeLine(fmt.Sprintf("Evaluation Result: %s", ToString(ruleSuite.EvaluationResult)))
+		if ruleSuite.PushedAt != nil {
+			writeLine(fmt.Sprintf("Pushed At: %s", ruleSuite.PushedAt.String()))
+		}
 
-	if len(ruleSuite.RuleEvaluations) > 0 {
-		r.writeLine("\nRule Evaluations:")
-		for i, evaluation := range ruleSuite.RuleEvaluations {
-			r.writeLine(fmt.Sprintf("  [%d] Rule Type: %s", i+1, ToString(evaluation.RuleType)))
-			r.writeLine(fmt.Sprintf("      Result: %s", ToString(evaluation.Result)))
-			r.writeLine(fmt.Sprintf("      Enforcement Mode: %s", ToString(evaluation.EnforcementMode)))
-			if evaluation.RuleSource != nil {
-				r.writeLine(fmt.Sprintf("      Source: %s (ID: %s, Name: %s)",
-					ToString(evaluation.RuleSource.Type),
-					ToString(evaluation.RuleSource.ID),
-					ToString(evaluation.RuleSource.Name)))
-			}
-			if evaluation.Details != nil && *evaluation.Details != "" {
-				r.writeLine(fmt.Sprintf("      Details: %s", *evaluation.Details))
+		if len(ruleSuite.RuleEvaluations) > 0 {
+			writeLine("\nRule Evaluations:")
+			for i, evaluation := range ruleSuite.RuleEvaluations {
+				writeLine(fmt.Sprintf("  [%d] Rule Type: %s", i+1, ToString(evaluation.RuleType)))
+				writeLine(fmt.Sprintf("      Result: %s", ToString(evaluation.Result)))
+				writeLine(fmt.Sprintf("      Enforcement Mode: %s", ToString(evaluation.EnforcementMode)))
+				if evaluation.RuleSource != nil {
+					writeLine(fmt.Sprintf("      Source: %s (ID: %s, Name: %s)",
+						ToString(evaluation.RuleSource.Type),
+						ToString(evaluation.RuleSource.ID),
+						ToString(evaluation.RuleSource.Name)))
+				}
+				if evaluation.Details != nil && *evaluation.Details != "" {
+					writeLine(fmt.Sprintf("      Details: %s", *evaluation.Details))
+				}
 			}
 		}
-	}
-	return nil
+	})
 }
