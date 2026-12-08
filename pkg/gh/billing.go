@@ -102,3 +102,49 @@ func ListOrgBillingBudgets(ctx context.Context, g *GitHubClient, repo repository
 func ListEnterpriseBillingBudgets(ctx context.Context, g *GitHubClient, enterprise repository.Repository, opts *BillingBudgetOptions) (*BillingBudgets, error) {
 	return g.ListEnterpriseBillingBudgets(ctx, enterprise.Owner, opts)
 }
+
+// ListAllOrgBillingBudgets gets every page of configured budgets for the organization that owns repo.
+// opts.Page is used as the first page; the remaining filters are applied to every page.
+func ListAllOrgBillingBudgets(ctx context.Context, g *GitHubClient, repo repository.Repository, opts *BillingBudgetOptions) (*BillingBudgets, error) {
+	return listAllBillingBudgets(opts, func(o *BillingBudgetOptions) (*BillingBudgets, error) {
+		return g.ListOrgBillingBudgets(ctx, repo.Owner, o)
+	})
+}
+
+// ListAllEnterpriseBillingBudgets gets every page of configured budgets for the enterprise whose slug is enterprise.Owner.
+// opts.Page is used as the first page; the remaining filters are applied to every page.
+func ListAllEnterpriseBillingBudgets(ctx context.Context, g *GitHubClient, enterprise repository.Repository, opts *BillingBudgetOptions) (*BillingBudgets, error) {
+	return listAllBillingBudgets(opts, func(o *BillingBudgetOptions) (*BillingBudgets, error) {
+		return g.ListEnterpriseBillingBudgets(ctx, enterprise.Owner, o)
+	})
+}
+
+// listAllBillingBudgets follows has_next_page and merges the budgets of every page.
+// The user, effective budget and total count are taken from the first page.
+func listAllBillingBudgets(opts *BillingBudgetOptions, list func(*BillingBudgetOptions) (*BillingBudgets, error)) (*BillingBudgets, error) {
+	pageOpts := BillingBudgetOptions{}
+	if opts != nil {
+		pageOpts = *opts
+	}
+	if pageOpts.Page < 1 {
+		pageOpts.Page = 1
+	}
+	var all *BillingBudgets
+	for {
+		page, err := list(&pageOpts)
+		if err != nil {
+			return nil, err
+		}
+		if all == nil {
+			all = &BillingBudgets{User: page.User, EffectiveBudget: page.EffectiveBudget, TotalCount: page.TotalCount}
+		}
+		all.Budgets = append(all.Budgets, page.Budgets...)
+		if page.HasNextPage == nil || !*page.HasNextPage || len(page.Budgets) == 0 {
+			break
+		}
+		pageOpts.Page++
+	}
+	hasNext := false
+	all.HasNextPage = &hasNext
+	return all, nil
+}

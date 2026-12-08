@@ -170,3 +170,55 @@ func TestAICreditAndBudgetWrappersUseOwner(t *testing.T) {
 		})
 	}
 }
+
+func TestListAllBillingBudgetsFollowsPages(t *testing.T) {
+	owner := repository.Repository{Owner: "fixture-owner"}
+	for _, tt := range []struct {
+		name string
+		base string
+		call func(*GitHubClient, *BillingBudgetOptions) (*BillingBudgets, error)
+	}{
+		{"organization", "organizations/fixture-owner/settings/billing/budgets", func(g *GitHubClient, o *BillingBudgetOptions) (*BillingBudgets, error) {
+			return ListAllOrgBillingBudgets(t.Context(), g, owner, o)
+		}},
+		{"enterprise", "enterprises/fixture-owner/settings/billing/budgets", func(g *GitHubClient, o *BillingBudgetOptions) (*BillingBudgets, error) {
+			return ListAllEnterpriseBillingBudgets(t.Context(), g, owner, o)
+		}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			g, tr := newFixtureClient(t, map[string]fixtureResponse{
+				"GET " + fixtureAPI + tt.base + "?page=1&scope=user": ok(`{"budgets":[{"id":"b1"}],"user":"fixture-user","effective_budget":{"id":"b1","budget_amount":5,"consumed_amount":1.5},"has_next_page":true,"total_count":2}`),
+				"GET " + fixtureAPI + tt.base + "?page=2&scope=user": ok(`{"budgets":[{"id":"b2"}],"has_next_page":false,"total_count":2}`),
+			})
+			opts := &BillingBudgetOptions{Scope: "user"}
+			got, err := tt.call(g, opts)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(got.Budgets) != 2 || got.Budgets[0].GetID() != "b1" || got.Budgets[1].GetID() != "b2" {
+				t.Fatalf("budgets = %+v", got.Budgets)
+			}
+			if got.User == nil || *got.User != "fixture-user" || got.EffectiveBudget == nil || got.EffectiveBudget.ConsumedAmount != 1.5 {
+				t.Errorf("first page metadata lost: %+v", got)
+			}
+			if got.TotalCount == nil || *got.TotalCount != 2 || got.HasNextPage == nil || *got.HasNextPage {
+				t.Errorf("page metadata = total %v next %v", got.TotalCount, got.HasNextPage)
+			}
+			if opts.Page != 0 {
+				t.Errorf("caller options mutated: page %d", opts.Page)
+			}
+			if len(tr.requests) != 2 {
+				t.Errorf("got %d requests, want 2", len(tr.requests))
+			}
+		})
+	}
+}
+
+func TestListAllBillingBudgetsReturnsPageError(t *testing.T) {
+	g, _ := newFixtureClient(t, map[string]fixtureResponse{
+		"GET " + fixtureAPI + "organizations/fixture-owner/settings/billing/budgets?page=1": ok(`{"budgets":[{"id":"b1"}],"has_next_page":true}`),
+	})
+	if _, err := ListAllOrgBillingBudgets(t.Context(), g, repository.Repository{Owner: "fixture-owner"}, nil); err == nil {
+		t.Fatal("expected error from missing second page")
+	}
+}
