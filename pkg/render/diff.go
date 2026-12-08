@@ -25,8 +25,8 @@ func colorizeDiff(diff string) string {
 	return result
 }
 
+// RenderDiff renders permission differences, using a diff code block in Markdown mode.
 func (r *Renderer) RenderDiff(diff any, left, right any, commandBuilder DiffCommandBuilder) error {
-	r.warnMarkdownUnsupported()
 	if r.exporter != nil {
 		return r.RenderExportedData(diff)
 	}
@@ -34,6 +34,9 @@ func (r *Renderer) RenderDiff(diff any, left, right any, commandBuilder DiffComm
 	diffLines := getDiffLines(diff, left, right, commandBuilder)
 	if diffLines == "" {
 		return nil
+	}
+	if r.Markdown {
+		return r.writeMarkdownCodeBlockWithInfo(diffLines, "diff")
 	}
 	if r.Color {
 		diffLines = colorizeDiff(diffLines)

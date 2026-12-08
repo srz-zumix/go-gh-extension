@@ -38,10 +38,13 @@ lifetime of the table; create a new table to retry after an output failure.
 `RenderCodeQualitySetup`, `RenderCodeScanningDefaultSetupConfiguration`, and
 `RenderRepositorySecurityFeatureStatus` render their detail fields as a
 `FIELD`/`VALUE` table in both text and Markdown formats. `RenderDependabotAlert`,
-`RenderSecretScanningAlert`, `RenderCodeSecurityConfiguration`, the other Code
-Scanning detail renderers, `RenderSBOMPackagesVersionList`,
+`RenderSecretScanningAlert`, `RenderCodeSecurityConfiguration`,
+`RenderDefaultCodeSecurityConfiguration`,
+`RenderRepositoryCodeSecurityConfiguration`, the other Code Scanning detail
+renderers, `RenderRuleSuiteDetail`, `RenderSBOMPackagesVersionList`,
 `RenderSBOMReportGeneration`, and `RenderDependencyGraphSnapshotResult` use
-fenced code blocks when Markdown is enabled.
+fenced code blocks when Markdown is enabled. `RenderDiff` uses a `diff` code
+block without adding ANSI color codes.
 Workflow dependency trees, DOT, draw.io, and Mermaid output, as well as generic
 DOT, draw.io, and Mermaid graphs, also use fenced code blocks; Mermaid blocks
 render as diagrams. Name renderers output Markdown bullet lists. Render functions

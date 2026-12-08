@@ -120,13 +120,18 @@ func (r *Renderer) RenderDefaultCodeSecurityConfigurations(defaults []*github.Co
 }
 
 // RenderDefaultCodeSecurityConfiguration renders a single default configuration result in detail format.
+// In Markdown mode, the detail text is wrapped in a fenced code block.
 func (r *Renderer) RenderDefaultCodeSecurityConfiguration(d *github.CodeSecurityConfigurationWithDefaultForNewRepos) error {
-	r.warnMarkdownUnsupported()
 	if r.exporter != nil {
 		return r.RenderExportedData(d)
 	}
 	if d == nil {
 		return nil
+	}
+	if r.Markdown {
+		return r.renderBufferedMarkdown("", func(raw *Renderer) error {
+			return raw.RenderDefaultCodeSecurityConfiguration(d)
+		})
 	}
 	const labelFmt = "%-15s %s"
 	r.writeLine(fmt.Sprintf(labelFmt, "Default For:", ToString(d.DefaultForNewRepos)))
@@ -160,13 +165,18 @@ func (r *Renderer) RenderCodeSecurityConfigurationRepositories(attachments []*gi
 }
 
 // RenderRepositoryCodeSecurityConfiguration renders the configuration attached to a repository in detail format.
+// In Markdown mode, the detail text is wrapped in a fenced code block.
 func (r *Renderer) RenderRepositoryCodeSecurityConfiguration(c *github.RepositoryCodeSecurityConfiguration) error {
-	r.warnMarkdownUnsupported()
 	if r.exporter != nil {
 		return r.RenderExportedData(c)
 	}
 	if c == nil {
 		return nil
+	}
+	if r.Markdown {
+		return r.renderBufferedMarkdown("", func(raw *Renderer) error {
+			return raw.RenderRepositoryCodeSecurityConfiguration(c)
+		})
 	}
 	const labelFmt = "%-10s %s"
 	r.writeLine(fmt.Sprintf(labelFmt, "State:", ToString(c.State)))
