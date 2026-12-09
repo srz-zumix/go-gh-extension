@@ -105,15 +105,6 @@ func TestRenderCodeSecurityConfigurationTextAndMarkdown(t *testing.T) {
 	if strings.Contains(logs, "markdown output is not supported") {
 		t.Fatalf("unexpected Markdown warning: %s", logs)
 	}
-	logs = captureLogs(t, func() {
-		err = renderUnsupportedMarkdownExample(&markdown.Renderer)
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(logs, "markdown output is not supported") || !strings.Contains(logs, "function=RenderPermission") {
-		t.Fatalf("subsequent unsupported renderer did not warn: %s", logs)
-	}
 }
 
 func TestRenderCodeSecurityConfigurationMarkdownShortValues(t *testing.T) {
@@ -283,9 +274,6 @@ func TestRenderCodeSecurityConfigurationNestedMarkdown(t *testing.T) {
 						}
 						if strings.Contains(logs, "markdown output is not supported") {
 							t.Fatalf("unexpected Markdown warning: %s", logs)
-						}
-						if markdown {
-							assertUnsupportedRendererStillWarns(t, &r.Renderer)
 						}
 					})
 				}

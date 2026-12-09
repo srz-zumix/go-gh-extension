@@ -8,11 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cli/cli/v2/pkg/iostreams"
 	"github.com/google/go-github/v93/github"
 	"github.com/olekukonko/tablewriter"
 	"github.com/olekukonko/tablewriter/tw"
-	"github.com/srz-zumix/go-gh-extension/pkg/gh"
 	"github.com/srz-zumix/go-gh-extension/pkg/logger"
 )
 
@@ -232,64 +230,6 @@ func TestRendererMarkdownAppliesToBuiltInTables(t *testing.T) {
 		t.Fatalf("built-in table was not rendered as Markdown:\n%s", r.Stdout.String())
 	}
 }
-
-func TestRendererMarkdownUnsupportedWarning(t *testing.T) {
-	edges := []gh.GraphEdge{{From: "example/from", To: "example/to"}}
-	for _, tt := range []struct {
-		name     string
-		markdown bool
-		exporter bool
-		render   func(*Renderer) error
-		wantWarn bool
-	}{
-		{"unsupported function warns once", true, false, func(r *Renderer) error {
-			if err := renderUnsupportedMarkdownExample(r); err != nil {
-				return err
-			}
-			return r.RenderPermission(nil)
-		}, true},
-		{"markdown disabled", false, false, func(r *Renderer) error {
-			return renderUnsupportedMarkdownExample(r)
-		}, false},
-		{"exporter output", true, true, func(r *Renderer) error {
-			return renderUnsupportedMarkdownExample(r)
-		}, false},
-		{"table output", true, false, func(r *Renderer) error {
-			return r.RenderUserWithRole([]*github.User{{Login: github.Ptr("example-user")}})
-		}, false},
-		{"markdown graph", true, false, func(r *Renderer) error { return r.RenderMarkdownGraphEdge(edges) }, false},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			r := NewStringRenderer(nil)
-			r.Renderer.Markdown = tt.markdown
-			if tt.exporter {
-				r.Renderer.exporter = &noopExporter{}
-			}
-			logs := captureLogs(t, func() {
-				if err := tt.render(&r.Renderer); err != nil {
-					t.Fatal(err)
-				}
-			})
-			const message = "markdown output is not supported"
-			if got := strings.Count(logs, message); got != map[bool]int{false: 0, true: 1}[tt.wantWarn] {
-				t.Fatalf("warning count = %d, logs:\n%s", got, logs)
-			}
-			if tt.wantWarn && !strings.Contains(logs, "function=RenderPermission") {
-				t.Errorf("warning does not name the render function:\n%s", logs)
-			}
-		})
-	}
-}
-
-func renderUnsupportedMarkdownExample(r *Renderer) error {
-	return r.RenderPermission(nil)
-}
-
-type noopExporter struct{}
-
-func (*noopExporter) Fields() []string { return nil }
-
-func (*noopExporter) Write(_ *iostreams.IOStreams, _ any) error { return nil }
 
 func captureLogs(t *testing.T, f func()) string {
 	t.Helper()

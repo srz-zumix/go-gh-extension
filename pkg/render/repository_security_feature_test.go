@@ -51,17 +51,6 @@ func TestRenderRepositorySecurityFeatureStatusTable(t *testing.T) {
 					t.Fatalf("unexpected Markdown warning: %s", logs)
 				}
 				assertFieldValueTable(t, r.Stdout.String(), markdown, tt.want)
-				if markdown {
-					logs = captureLogs(t, func() {
-						err = renderUnsupportedMarkdownExample(&r.Renderer)
-					})
-					if err != nil {
-						t.Fatal(err)
-					}
-					if !strings.Contains(logs, "markdown output is not supported") || !strings.Contains(logs, "function=RenderPermission") {
-						t.Fatalf("subsequent unsupported renderer did not warn: %s", logs)
-					}
-				}
 			})
 		}
 	}

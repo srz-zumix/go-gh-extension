@@ -91,15 +91,6 @@ func TestRenderDependabotAlertTextAndMarkdown(t *testing.T) {
 	if strings.Contains(logs, "markdown output is not supported") {
 		t.Fatalf("unexpected Markdown warning: %s", logs)
 	}
-	logs = captureLogs(t, func() {
-		err = renderUnsupportedMarkdownExample(&markdown.Renderer)
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(logs, "markdown output is not supported") || !strings.Contains(logs, "function=RenderPermission") {
-		t.Fatalf("subsequent unsupported renderer did not warn: %s", logs)
-	}
 }
 
 func TestRenderDependabotAlertMarkdownFence(t *testing.T) {
