@@ -47,11 +47,11 @@ fenced code blocks when Markdown is enabled. `RenderDiff` uses a `diff` code
 block without adding ANSI color codes.
 Workflow dependency trees, DOT, draw.io, and Mermaid output, as well as generic
 DOT, draw.io, and Mermaid graphs, also use fenced code blocks; Mermaid blocks
-render as diagrams. Name renderers output Markdown bullet lists. Render functions
-without a Markdown representation, such as other detail views and team trees,
-keep their default format. When Markdown is enabled, the first such call on a
-renderer logs a warning that names the function. No warning is logged while an
-exporter is set.
+render as diagrams. Deployment environment details, push rule bypass request
+details, and team trees also use fenced code blocks. `RenderUserMappingsYAML`
+wraps YAML in a `yaml` code block in Markdown mode. `RenderPermission` uses
+a single-column Markdown table and keeps its plain scalar text output.
+Name renderers output Markdown bullet lists.
 
 ## Output format flags
 

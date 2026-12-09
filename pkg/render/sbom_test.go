@@ -94,15 +94,6 @@ func TestRenderSBOMMarkdown(t *testing.T) {
 				if got := r.Stdout.String(); got != want {
 					t.Fatalf("Markdown output = %q, want %q", got, want)
 				}
-				logs = captureLogs(t, func() {
-					err = renderUnsupportedMarkdownExample(&r.Renderer)
-				})
-				if err != nil {
-					t.Fatal(err)
-				}
-				if !strings.Contains(logs, "markdown output is not supported") || !strings.Contains(logs, "function=RenderPermission") {
-					t.Fatalf("subsequent unsupported renderer did not warn: %s", logs)
-				}
 			})
 			for _, markdown := range []bool{false, true} {
 				t.Run(map[bool]string{false: "nil/text", true: "nil/markdown"}[markdown], func(t *testing.T) {

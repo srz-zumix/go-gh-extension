@@ -64,15 +64,6 @@ func TestRenderNamesMarkdownList(t *testing.T) {
 	if strings.Contains(logs, "markdown output is not supported") {
 		t.Fatalf("unexpected Markdown warning: %s", logs)
 	}
-	logs = captureLogs(t, func() {
-		err = renderUnsupportedMarkdownExample(&r.Renderer)
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(logs, "markdown output is not supported") || !strings.Contains(logs, "function=RenderPermission") {
-		t.Fatalf("supported name list consumed or suppressed the unsupported warning: %s", logs)
-	}
 }
 
 func TestRenderNamesFormats(t *testing.T) {

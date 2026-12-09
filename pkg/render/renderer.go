@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -24,8 +23,6 @@ type Renderer struct {
 	// Markdown selects Markdown output for supported render functions, including tables.
 	Markdown bool
 	exporter cmdutil.Exporter
-	// markdownWarned records that the unsupported Markdown warning was already logged.
-	markdownWarned bool
 }
 
 var defaultTimeFormat = "2006-01-02 15:04:05"
@@ -199,23 +196,6 @@ func (r *Renderer) writeMarkdownCodeBlockWithInfo(content, info string) error {
 		return io.ErrShortWrite
 	}
 	return nil
-}
-
-// warnMarkdownUnsupported logs a warning, once per Renderer, when Markdown output is
-// enabled but the calling render function has no Markdown representation and falls
-// back to its default format. Exporter output takes precedence and is not warned about.
-func (r *Renderer) warnMarkdownUnsupported() {
-	if !r.Markdown || r.exporter != nil || r.markdownWarned {
-		return
-	}
-	r.markdownWarned = true
-	name := "unknown"
-	if pc, _, _, ok := runtime.Caller(1); ok {
-		if fn := runtime.FuncForPC(pc); fn != nil {
-			name = fn.Name()[strings.LastIndex(fn.Name(), ".")+1:]
-		}
-	}
-	logger.Warn("markdown output is not supported; rendering in the default format", "function", name)
 }
 
 // WriteError logs an error that occurred during rendering

@@ -66,15 +66,6 @@ func TestRenderWorkflowDependenciesMarkdown(t *testing.T) {
 					if strings.Contains(logs, "markdown output is not supported") {
 						t.Fatalf("unexpected Markdown warning: %s", logs)
 					}
-					logs = captureLogs(t, func() {
-						err = renderUnsupportedMarkdownExample(&r.Renderer)
-					})
-					if err != nil {
-						t.Fatal(err)
-					}
-					if !strings.Contains(logs, "function=RenderPermission") {
-						t.Fatalf("subsequent unsupported renderer did not warn: %s", logs)
-					}
 				})
 			}
 			t.Run("empty input", func(t *testing.T) {

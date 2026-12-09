@@ -111,12 +111,16 @@ func (r *Renderer) RenderPushRuleBypassRequests(requests []*client.PushRuleBypas
 
 // RenderPushRuleBypassRequestDetail renders detailed information about a single push rule bypass request.
 func (r *Renderer) RenderPushRuleBypassRequestDetail(request *client.PushRuleBypassRequest) error {
-	r.warnMarkdownUnsupported()
 	if r.exporter != nil {
 		return r.RenderExportedData(request)
 	}
 	if request == nil {
 		return nil
+	}
+	if r.Markdown {
+		return r.renderBufferedMarkdown("", func(raw *Renderer) error {
+			return raw.RenderPushRuleBypassRequestDetail(request)
+		})
 	}
 
 	getter := NewPushRuleBypassRequestFieldGetters()

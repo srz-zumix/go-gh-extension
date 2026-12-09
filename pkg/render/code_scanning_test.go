@@ -248,7 +248,6 @@ func assertCodeScanningDetail[T any](t *testing.T, value *T, render func(*Render
 		if got := r.Stdout.String(); got != want {
 			t.Fatalf("Markdown output = %q, want %q", got, want)
 		}
-		assertUnsupportedRendererStillWarns(t, &r.Renderer)
 	})
 	failure := errors.New("output failed")
 	for _, tt := range []struct {
@@ -332,20 +331,6 @@ func assertCodeScanningNilAndExporter[T any](t *testing.T, value *T, render func
 	})
 }
 
-func assertUnsupportedRendererStillWarns(t *testing.T, r *Renderer) {
-	t.Helper()
-	var err error
-	logs := captureLogs(t, func() {
-		err = renderUnsupportedMarkdownExample(r)
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(logs, "markdown output is not supported") || !strings.Contains(logs, "function=RenderPermission") {
-		t.Fatalf("subsequent unsupported renderer did not warn: %s", logs)
-	}
-}
-
 func TestRenderCodeScanningDefaultSetupConfiguration(t *testing.T) {
 	config := &github.DefaultSetupConfiguration{
 		State:      github.Ptr("configured"),
@@ -375,9 +360,6 @@ func TestRenderCodeScanningDefaultSetupConfiguration(t *testing.T) {
 				t.Fatalf("unexpected Markdown warning: %s", logs)
 			}
 			assertFieldValueTable(t, r.Stdout.String(), markdown, want)
-			if markdown {
-				assertUnsupportedRendererStillWarns(t, &r.Renderer)
-			}
 		})
 	}
 	t.Run("empty values", func(t *testing.T) {

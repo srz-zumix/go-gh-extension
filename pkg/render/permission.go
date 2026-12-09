@@ -40,14 +40,19 @@ func getPermissions(v any) *github.RepositoryPermissions {
 }
 
 func (r *Renderer) RenderPermission(v any) error {
-	r.warnMarkdownUnsupported()
 	var permissions = getPermissions(v)
 
 	if r.exporter != nil {
 		return r.RenderExportedData(permissions)
 	}
 
-	r.writeLine(gh.GetPermissionName(permissions))
+	name := gh.GetPermissionName(permissions)
+	if r.Markdown {
+		table := r.newTableWriter([]string{"PERMISSION"})
+		table.Append([]string{name})
+		return table.Render()
+	}
+	r.writeLine(name)
 	return nil
 }
 

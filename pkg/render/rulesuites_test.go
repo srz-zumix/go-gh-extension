@@ -97,7 +97,6 @@ func TestRenderRuleSuiteDetailTextAndMarkdown(t *testing.T) {
 	if strings.Contains(logs, "markdown output is not supported") {
 		t.Fatalf("unexpected Markdown warning: %s", logs)
 	}
-	assertUnsupportedRendererStillWarns(t, &markdown.Renderer)
 }
 
 func TestRenderRuleSuiteDetailOptionalFields(t *testing.T) {
