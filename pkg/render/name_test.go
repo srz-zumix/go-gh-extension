@@ -39,12 +39,12 @@ func TestRenderNamesMarkdownList(t *testing.T) {
 		"- \\[link\\](example)\n" +
 		"- \\`code\\`\n" +
 		"- left\\|right\n" +
-		"- &lt;tag&gt;\n" +
+		"- \\<tag>\n" +
 		"- line<br>break\n" +
 		"- \\# urgent\n" +
 		"- \\- urgent\n" +
 		"- \\+ urgent\n" +
-		"- &gt; urgent\n" +
+		"- \\> urgent\n" +
 		"- 1\\. urgent\n" +
 		"- 2\\) urgent\n" +
 		"- \\===\n" +

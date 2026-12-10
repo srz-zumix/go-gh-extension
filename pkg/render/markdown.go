@@ -1,22 +1,42 @@
 package render
 
-import "strings"
+import (
+	"regexp"
+	"strings"
+)
 
 // markdownPunctuation lists the ASCII punctuation characters CommonMark allows to be
 // backslash-escaped.
 const markdownPunctuation = "!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~"
+const markdownTablePunctuation = "\\`*_[]<&~|"
 
-var markdownLineBreakReplacer = strings.NewReplacer("\r\n", " ", "\r", " ", "\n", " ")
+var (
+	ansiEscapePattern             = regexp.MustCompile(`\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)`)
+	markdownLineBreakReplacer     = strings.NewReplacer("\r\n", " ", "\r", " ", "\n", " ")
+	markdownCellLineBreakReplacer = strings.NewReplacer("\r\n", "<br>", "\r", "<br>", "\n", "<br>")
+)
 
 // EscapeMarkdownText makes value literal Markdown text on a single line: line breaks become
 // spaces and every ASCII punctuation character is backslash-escaped, so that neither block
 // markers nor inline syntax (emphasis, code spans, links, HTML, entities) are interpreted.
 func EscapeMarkdownText(value string) string {
-	value = markdownLineBreakReplacer.Replace(value)
+	return escapeMarkdownPunctuation(markdownLineBreakReplacer.Replace(value), markdownPunctuation)
+}
+
+// EscapeMarkdownTableCell makes value literal text inside a single Markdown table cell:
+// ANSI escape sequences are removed, inline Markdown syntax and table pipes are escaped,
+// and line breaks become <br>.
+func EscapeMarkdownTableCell(value string) string {
+	value = escapeMarkdownPunctuation(ansiEscapePattern.ReplaceAllString(value, ""), markdownTablePunctuation)
+	// Replace line breaks after escaping so the inserted <br> tags are not escaped.
+	return markdownCellLineBreakReplacer.Replace(value)
+}
+
+func escapeMarkdownPunctuation(value, punctuation string) string {
 	var b strings.Builder
 	b.Grow(len(value))
 	for _, c := range value {
-		if c < 0x80 && strings.ContainsRune(markdownPunctuation, c) {
+		if c < 0x80 && strings.ContainsRune(punctuation, c) {
 			b.WriteByte('\\')
 		}
 		b.WriteRune(c)

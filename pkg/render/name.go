@@ -80,9 +80,6 @@ func (r *Renderer) writeMarkdownNameList(names []string) error {
 	lines := make([]string, len(names))
 	for i, name := range names {
 		name = markdownCells([]string{name})[0]
-		for _, character := range []string{"*", "_", "[", "]", "!", "~"} {
-			name = strings.ReplaceAll(name, character, "\\"+character)
-		}
 		lines[i] = "- " + escapeMarkdownBlockMarker(name)
 	}
 	output := "\n" + strings.Join(lines, "\n") + "\n\n"
@@ -99,9 +96,8 @@ func (r *Renderer) writeMarkdownNameList(names []string) error {
 // markdownOrderedListMarker matches a leading ordered list marker such as "1." or "1)".
 var markdownOrderedListMarker = regexp.MustCompile(`^(\d{1,9})([.)])`)
 
-// escapeMarkdownBlockMarker escapes a leading block-level marker (heading,
-// list, setext underline, ordered list) and leading spaces so
-// that the text is rendered literally inside a list item.
+// escapeMarkdownBlockMarker escapes a leading block-level marker and leading spaces so
+// the text is rendered literally inside a list item.
 func escapeMarkdownBlockMarker(text string) string {
 	if strings.HasPrefix(text, " ") || strings.HasPrefix(text, "\t") {
 		trimmed := strings.TrimLeft(text, " \t")
@@ -113,7 +109,7 @@ func escapeMarkdownBlockMarker(text string) string {
 		return text
 	}
 	switch text[0] {
-	case '#', '-', '+', '=':
+	case '#', '-', '+', '=', '>':
 		return "\\" + text
 	}
 	return markdownOrderedListMarker.ReplaceAllString(text, "$1\\$2")

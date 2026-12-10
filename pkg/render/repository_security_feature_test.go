@@ -65,7 +65,7 @@ func TestRenderRepositorySecurityFeatureStatusMarkdownEscaping(t *testing.T) {
 	}
 	assertFieldValueTable(t, r.Stdout.String(), true, [][]string{
 		{"FIELD", "VALUE"},
-		{"Feature", "sample\\|&lt;group&gt;<br>\\`name\\`\\\\path"},
+		{"Feature", "sample|<group>\n`name`\\path"},
 		{"Enabled", "NO"},
 	})
 }

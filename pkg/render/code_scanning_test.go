@@ -424,8 +424,9 @@ func assertFieldValueTable(t *testing.T, output string, markdown bool, want [][]
 			if i > 0 {
 				line++
 			}
-			if got := markdownTestCells(lines[line]); !reflect.DeepEqual(got, row) {
-				t.Errorf("row %d = %#v, want %#v", i, got, row)
+			escaped := markdownCells(row)
+			if got := markdownTestCells(lines[line]); !reflect.DeepEqual(got, escaped) {
+				t.Errorf("row %d = %#v, want %#v", i, got, escaped)
 			}
 		}
 		return

@@ -1,10 +1,7 @@
 package render
 
 import (
-	"html"
 	"io"
-	"regexp"
-	"strings"
 
 	"github.com/olekukonko/tablewriter"
 	tablerenderer "github.com/olekukonko/tablewriter/renderer"
@@ -91,23 +88,11 @@ func (r *Renderer) newTableWriter(header []string) *TableWriter {
 	return s
 }
 
-// ansiEscapePattern matches ANSI CSI/OSC escape sequences such as terminal colors.
-var ansiEscapePattern = regexp.MustCompile(`\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)`)
-
 // markdownCells escapes cells so they are rendered as literal text.
-// Backticks are escaped as well, because code spans would otherwise display
-// the backslash escapes and HTML entities inserted here verbatim.
 func markdownCells(cells []string) []string {
 	escaped := make([]string, len(cells))
 	for i, cell := range cells {
-		cell = ansiEscapePattern.ReplaceAllString(cell, "")
-		cell = html.EscapeString(cell)
-		cell = strings.ReplaceAll(cell, "\\", "\\\\")
-		cell = strings.ReplaceAll(cell, "`", "\\`")
-		cell = strings.ReplaceAll(cell, "|", "\\|")
-		cell = strings.ReplaceAll(cell, "\r\n", "<br>")
-		cell = strings.ReplaceAll(cell, "\r", "<br>")
-		escaped[i] = strings.ReplaceAll(cell, "\n", "<br>")
+		escaped[i] = EscapeMarkdownTableCell(cell)
 	}
 	return escaped
 }
