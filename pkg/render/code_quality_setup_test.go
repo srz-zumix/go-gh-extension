@@ -41,7 +41,7 @@ func TestRenderCodeQualitySetupMarkdown(t *testing.T) {
 		{"State", "configured"},
 		{"Languages", "go, javascript"},
 		{"Runner Type", "self-hosted"},
-		{"Runner Label", "runner\\|test &lt;group&gt;<br>\\`line\\`\\\\end"},
+		{"Runner Label", "runner\\|test \\<group><br>\\`line\\`\\\\end"},
 		{"Schedule", "weekly"},
 		{"Updated At", "2099-01-02T03:04:05Z"},
 	}
