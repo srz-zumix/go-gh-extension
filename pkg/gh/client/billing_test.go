@@ -632,6 +632,18 @@ func TestListBillingBudgets(t *testing.T) {
 				require.Error(t, err)
 				assert.Nil(t, result)
 			})
+
+			t.Run("effective budget missing amount", func(t *testing.T) {
+				for _, body := range []string{
+					`{"budgets":[],"effective_budget":{"id":"fixture-budget"}}`,
+					`{"budgets":[],"effective_budget":{"id":"fixture-budget","budget_amount":null}}`,
+				} {
+					g := newStubClient(t, func(*http.Request) (int, string) { return http.StatusOK, body })
+					result, err := tt.call(g, opts)
+					require.ErrorContains(t, err, "did not contain budget_amount")
+					assert.Nil(t, result)
+				}
+			})
 		})
 	}
 }
