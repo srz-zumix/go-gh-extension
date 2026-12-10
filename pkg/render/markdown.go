@@ -19,8 +19,17 @@ var (
 // EscapeMarkdownText makes value literal Markdown text on a single line: line breaks become
 // spaces and every ASCII punctuation character is backslash-escaped, so that neither block
 // markers nor inline syntax (emphasis, code spans, links, HTML, entities) are interpreted.
+// Leading spaces and tabs are encoded as character references so the line does not become
+// an indented code block.
 func EscapeMarkdownText(value string) string {
-	return escapeMarkdownPunctuation(markdownLineBreakReplacer.Replace(value), markdownPunctuation)
+	value = escapeMarkdownPunctuation(markdownLineBreakReplacer.Replace(value), markdownPunctuation)
+	trimmed := strings.TrimLeft(value, " \t")
+	if len(trimmed) == len(value) {
+		return value
+	}
+	prefix := value[:len(value)-len(trimmed)]
+	prefix = strings.ReplaceAll(prefix, " ", "&#32;")
+	return strings.ReplaceAll(prefix, "\t", "&#9;") + trimmed
 }
 
 // EscapeMarkdownTableCell makes value literal text inside a single Markdown table cell:

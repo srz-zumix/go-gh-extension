@@ -15,6 +15,8 @@ func TestEscapeMarkdownText(t *testing.T) {
 		{name: "inline syntax", value: "*x* [l](u) <!-- c --> &amp;", want: "\\*x\\* \\[l\\]\\(u\\) \\<\\!\\-\\- c \\-\\-\\> \\&amp\\;"},
 		{name: "backslash and pipe", value: `a\b|c`, want: `a\\b\|c`},
 		{name: "non-ascii", value: "ビルド・テスト", want: "ビルド・テスト"},
+		{name: "leading whitespace", value: "    *x*", want: "&#32;&#32;&#32;&#32;\\*x\\*"},
+		{name: "leading tab", value: "\t- x", want: "&#9;\\- x"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
