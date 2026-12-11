@@ -5,6 +5,7 @@ package client
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -120,6 +121,23 @@ type BillingEffectiveBudget struct {
 	ID             string  `json:"id"`
 	BudgetAmount   int     `json:"budget_amount"`
 	ConsumedAmount float64 `json:"consumed_amount"`
+}
+
+func (b *BillingEffectiveBudget) UnmarshalJSON(data []byte) error {
+	type budgetFields BillingEffectiveBudget
+	var decoded struct {
+		budgetFields
+		Amount *int `json:"budget_amount"`
+	}
+	if err := json.Unmarshal(data, &decoded); err != nil {
+		return err
+	}
+	if decoded.Amount == nil {
+		return fmt.Errorf("effective budget response did not contain budget_amount")
+	}
+	*b = BillingEffectiveBudget(decoded.budgetFields)
+	b.BudgetAmount = *decoded.Amount
+	return nil
 }
 
 // BillingBudgets is one page of configured budgets, not the included AI credit allowance.
