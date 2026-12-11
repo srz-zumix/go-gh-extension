@@ -34,8 +34,8 @@ func TestDownloadCopilotUserDailyMetricsWithPullRequests(t *testing.T) {
 			responseBody:  ndjson,
 			expectedCount: 3,
 			expectedPR1: &github.CopilotMetricsPullRequests{
-				TotalCreated:  github.Int(2),
-				TotalReviewed: github.Int(8),
+				TotalCreated:  github.Ptr(2),
+				TotalReviewed: github.Ptr(8),
 			},
 			expectedPR3: nil,
 			expectedErr: false,
@@ -57,8 +57,8 @@ func TestDownloadCopilotUserDailyMetricsWithPullRequests(t *testing.T) {
 			responseBody:  `{"user_id":1,"user_login":"user1","day":"2024-01-01","pull_requests":{"total_created":1,"total_reviewed":4}}`,
 			expectedCount: 1,
 			expectedPR1: &github.CopilotMetricsPullRequests{
-				TotalCreated:  github.Int(1),
-				TotalReviewed: github.Int(4),
+				TotalCreated:  github.Ptr(1),
+				TotalReviewed: github.Ptr(4),
 			},
 			expectedErr: false,
 		},

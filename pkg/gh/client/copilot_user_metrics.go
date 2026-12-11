@@ -80,7 +80,7 @@ func (g *GitHubClient) downloadUserDailyMetricsWithPullRequests(ctx context.Cont
 	if err != nil {
 		return nil, nil, err
 	}
-	defer resp.Body.Close()
+	defer resp.Body.Close() // nolint
 
 	response := &github.Response{Response: resp}
 	if err := github.CheckResponse(resp); err != nil {
@@ -114,7 +114,7 @@ func (g *GitHubClient) downloadUserPeriodicMetricsWithPullRequests(ctx context.C
 	if err != nil {
 		return nil, nil, err
 	}
-	defer resp.Body.Close()
+	defer resp.Body.Close() // nolint
 
 	response := &github.Response{Response: resp}
 	if err := github.CheckResponse(resp); err != nil {
