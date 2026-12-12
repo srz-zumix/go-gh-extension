@@ -61,10 +61,17 @@ func (s *planningStatusGraphQL) toIssueStatus() *IssueStatus {
 }
 
 type issueWithStatusGraphQL struct {
-	ID     githubv4.ID
-	Number githubv4.Int
-	Title  githubv4.String
-	Body   githubv4.String
+	ID         githubv4.ID
+	Number     githubv4.Int
+	Title      githubv4.String
+	Body       githubv4.String
+	URL        githubv4.String `graphql:"url"`
+	Repository struct {
+		Name  githubv4.String
+		Owner struct {
+			Login githubv4.String
+		}
+	}
 	Status *planningStatusGraphQL
 }
 
@@ -72,16 +79,26 @@ func (i *issueWithStatusGraphQL) toIssueWithStatus() *IssueWithStatus {
 	if i == nil {
 		return nil
 	}
-	number := int(i.Number)
-	title := string(i.Title)
-	body := string(i.Body)
+	owner := string(i.Repository.Owner.Login)
+	name := string(i.Repository.Name)
+	issue := &github.Issue{
+		NodeID: github.Ptr(fmt.Sprint(i.ID)),
+		Number: github.Ptr(int(i.Number)),
+		Title:  github.Ptr(string(i.Title)),
+		Body:   github.Ptr(string(i.Body)),
+	}
+	if i.URL != "" {
+		issue.HTMLURL = github.Ptr(string(i.URL))
+	}
+	if owner != "" && name != "" {
+		issue.Repository = &github.Repository{
+			Name:     github.Ptr(name),
+			FullName: github.Ptr(owner + "/" + name),
+			Owner:    &github.User{Login: github.Ptr(owner)},
+		}
+	}
 	return &IssueWithStatus{
-		Issue: &github.Issue{
-			NodeID: github.Ptr(fmt.Sprint(i.ID)),
-			Number: github.Ptr(number),
-			Title:  github.Ptr(title),
-			Body:   github.Ptr(body),
-		},
+		Issue:  issue,
 		Status: i.Status.toIssueStatus(),
 	}
 }
@@ -128,9 +145,10 @@ func (g *GitHubClient) ListRepositoryIssueStatuses(ctx context.Context, owner, r
 	}
 }
 
-// GetIssueStatus returns an issue's native status. It returns an error when the
-// number identifies a pull request or no issue exists.
-func (g *GitHubClient) GetIssueStatus(ctx context.Context, owner, repo string, number int) (*IssueStatus, error) {
+// GetIssueStatus returns an issue together with its native status. Status is nil
+// when the issue has no status or issue statuses aren't available. It returns an
+// error when the number identifies a pull request or no issue exists.
+func (g *GitHubClient) GetIssueStatus(ctx context.Context, owner, repo string, number int) (*IssueWithStatus, error) {
 	graphql, err := g.GetOrCreateGraphQLClient()
 	if err != nil {
 		return nil, err
@@ -139,10 +157,8 @@ func (g *GitHubClient) GetIssueStatus(ctx context.Context, owner, repo string, n
 	var query struct {
 		Repository *struct {
 			IssueOrPullRequest struct {
-				Typename githubv4.String `graphql:"__typename"`
-				AsIssue  struct {
-					Status *planningStatusGraphQL
-				} `graphql:"... on Issue"`
+				Typename githubv4.String        `graphql:"__typename"`
+				AsIssue  issueWithStatusGraphQL `graphql:"... on Issue"`
 			} `graphql:"issueOrPullRequest(number: $number)"`
 		} `graphql:"repository(owner: $owner, name: $repo)"`
 	}
@@ -159,11 +175,86 @@ func (g *GitHubClient) GetIssueStatus(ctx context.Context, owner, repo string, n
 	}
 	switch string(query.Repository.IssueOrPullRequest.Typename) {
 	case "Issue":
-		return query.Repository.IssueOrPullRequest.AsIssue.Status.toIssueStatus(), nil
+		return query.Repository.IssueOrPullRequest.AsIssue.toIssueWithStatus(), nil
 	case "PullRequest":
 		return nil, fmt.Errorf("#%d is a pull request, not an issue", number)
 	default:
 		return nil, fmt.Errorf("issue #%d not found", number)
+	}
+}
+
+type pullRequestClosingIssuesQuery struct {
+	Repository *struct {
+		IssueOrPullRequest struct {
+			Typename      githubv4.String `graphql:"__typename"`
+			AsPullRequest struct {
+				ClosingIssuesReferences *struct {
+					Nodes    []*issueWithStatusGraphQL
+					PageInfo struct {
+						EndCursor   githubv4.String
+						HasNextPage bool
+					}
+				} `graphql:"closingIssuesReferences(first: 100, after: $cursor)"`
+			} `graphql:"... on PullRequest"`
+		} `graphql:"issueOrPullRequest(number: $number)"`
+	} `graphql:"repository(owner: $owner, name: $repo)"`
+}
+
+// ListPullRequestClosingIssuesWithStatus returns the issues a pull request may
+// close, including manually linked issues, together with their native statuses.
+// It returns an empty slice when no issue is linked, and an error when the
+// number identifies an issue or no pull request exists.
+func (g *GitHubClient) ListPullRequestClosingIssuesWithStatus(ctx context.Context, owner, repo string, number int) ([]*IssueWithStatus, error) {
+	graphql, err := g.GetOrCreateGraphQLClient()
+	if err != nil {
+		return nil, err
+	}
+
+	variables := map[string]any{
+		"owner":  githubv4.String(owner),
+		"repo":   githubv4.String(repo),
+		"number": githubv4.Int(number),
+		"cursor": (*githubv4.String)(nil),
+	}
+
+	issues := []*IssueWithStatus{}
+	previousCursor := ""
+	for {
+		// Decode each page into a fresh value so fields omitted or null on a
+		// later page are not carried over from the previous one.
+		var query pullRequestClosingIssuesQuery
+		if err := graphql.Query(ctx, &query, variables); err != nil {
+			return nil, err
+		}
+		if query.Repository == nil {
+			return nil, fmt.Errorf("repository '%s/%s' not found", owner, repo)
+		}
+		switch string(query.Repository.IssueOrPullRequest.Typename) {
+		case "PullRequest":
+		case "Issue":
+			return nil, fmt.Errorf("#%d is an issue, not a pull request", number)
+		default:
+			return nil, fmt.Errorf("pull request #%d not found", number)
+		}
+		references := query.Repository.IssueOrPullRequest.AsPullRequest.ClosingIssuesReferences
+		if references == nil {
+			return nil, fmt.Errorf("closing issue references of pull request #%d are unavailable", number)
+		}
+		for _, node := range references.Nodes {
+			if node == nil {
+				continue
+			}
+			issues = append(issues, node.toIssueWithStatus())
+		}
+		if !references.PageInfo.HasNextPage {
+			return issues, nil
+		}
+		cursor := string(references.PageInfo.EndCursor)
+		if cursor == "" || cursor == previousCursor {
+			return nil, fmt.Errorf("closing issue references of pull request #%d returned a non-advancing page cursor", number)
+		}
+		previousCursor = cursor
+		variables["cursor"] = githubv4.NewString(githubv4.String(cursor))
 	}
 }
 

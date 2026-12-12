@@ -156,8 +156,9 @@ func ListIssueStatuses(ctx context.Context, g *GitHubClient, repo repository.Rep
 	return g.ListRepositoryIssueStatuses(ctx, repo.Owner, repo.Name)
 }
 
-// GetIssueStatus returns the native status of an issue.
-func GetIssueStatus(ctx context.Context, g *GitHubClient, repo repository.Repository, issue any) (*IssueStatus, error) {
+// GetIssueStatus returns an issue together with its native status. Status is nil
+// when the issue has no status or issue statuses aren't available.
+func GetIssueStatus(ctx context.Context, g *GitHubClient, repo repository.Repository, issue any) (*IssueWithStatus, error) {
 	number, err := GetIssueNumber(issue)
 	if err != nil {
 		return nil, fmt.Errorf("failed to parse issue number from '%v': %w", issue, err)
