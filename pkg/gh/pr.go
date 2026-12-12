@@ -505,6 +505,20 @@ func ListPullRequestReviewThreads(ctx context.Context, g *GitHubClient, repo rep
 	return threads, nil
 }
 
+// ListPullRequestClosingIssuesWithStatus lists the issues a pull request may close,
+// including manually linked issues, together with their native statuses.
+func ListPullRequestClosingIssuesWithStatus(ctx context.Context, g *GitHubClient, repo repository.Repository, pull_request any) ([]*IssueWithStatus, error) {
+	number, err := GetPullRequestNumber(pull_request)
+	if err != nil {
+		return nil, fmt.Errorf("failed to parse pull request number from '%v': %w", pull_request, err)
+	}
+	issues, err := g.ListPullRequestClosingIssuesWithStatus(ctx, repo.Owner, repo.Name, number)
+	if err != nil {
+		return nil, fmt.Errorf("failed to list closing issues with status for pull request #%d in repository '%s/%s': %w", number, repo.Owner, repo.Name, err)
+	}
+	return issues, nil
+}
+
 // AddPullRequestReviewCommentReaction adds a reaction to a pull request review comment.
 // The content should have one of the following values: "+1", "-1", "laugh",
 // "confused", "heart", "hooray", "rocket", or "eyes".
