@@ -145,6 +145,51 @@ func CreateIssue(ctx context.Context, g *GitHubClient, repo repository.Repositor
 	return g.CreateIssue(ctx, repo.Owner, repo.Name, title, body, labels)
 }
 
+type IssueStatusCategory = client.IssueStatusCategory
+
+type IssueStatus = client.IssueStatus
+
+type IssueWithStatus = client.IssueWithStatus
+
+// ListIssueStatuses lists the native issue statuses configured for a repository.
+func ListIssueStatuses(ctx context.Context, g *GitHubClient, repo repository.Repository) ([]*IssueStatus, error) {
+	return g.ListRepositoryIssueStatuses(ctx, repo.Owner, repo.Name)
+}
+
+// GetIssueStatus returns the native status of an issue.
+func GetIssueStatus(ctx context.Context, g *GitHubClient, repo repository.Repository, issue any) (*IssueStatus, error) {
+	number, err := GetIssueNumber(issue)
+	if err != nil {
+		return nil, fmt.Errorf("failed to parse issue number from '%v': %w", issue, err)
+	}
+	return g.GetIssueStatus(ctx, repo.Owner, repo.Name, number)
+}
+
+// SetIssueStatus assigns a native status to an issue. duplicateIssueID is the
+// GraphQL node ID of the issue this issue duplicates, when applicable.
+func SetIssueStatus(ctx context.Context, g *GitHubClient, repo repository.Repository, issue any, statusID, duplicateIssueID string) (*IssueWithStatus, error) {
+	number, err := GetIssueNumber(issue)
+	if err != nil {
+		return nil, fmt.Errorf("failed to parse issue number from '%v': %w", issue, err)
+	}
+	ref, err := GetIssueOrPullRequestNodeID(ctx, g, repo, number)
+	if err != nil {
+		return nil, err
+	}
+	if ref == nil {
+		return nil, fmt.Errorf("issue #%d not found", number)
+	}
+	if ref.Typename != "Issue" {
+		return nil, fmt.Errorf("#%d is a pull request, not an issue", number)
+	}
+	return g.SetIssueStatus(ctx, ref.ID, statusID, duplicateIssueID)
+}
+
+// CreateIssueWithStatus creates an issue with its initial native status.
+func CreateIssueWithStatus(ctx context.Context, g *GitHubClient, repo repository.Repository, title, body, statusID string) (*IssueWithStatus, error) {
+	return g.CreateIssueWithStatus(ctx, repo.Owner, repo.Name, title, body, statusID)
+}
+
 func AddIssueLabels(ctx context.Context, g *GitHubClient, repo repository.Repository, issue any, labels []string) ([]*github.Label, error) {
 	number, err := GetIssueNumber(issue)
 	if err != nil {
