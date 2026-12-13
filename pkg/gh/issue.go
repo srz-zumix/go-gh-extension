@@ -157,7 +157,8 @@ func ListIssueStatuses(ctx context.Context, g *GitHubClient, repo repository.Rep
 }
 
 // GetIssueStatus returns an issue together with its native status. Status is nil
-// when the issue has no status or issue statuses aren't available.
+// when the issue has no status assigned. It returns an error when the server does
+// not support the Issue.status field.
 func GetIssueStatus(ctx context.Context, g *GitHubClient, repo repository.Repository, issue any) (*IssueWithStatus, error) {
 	number, err := GetIssueNumber(issue)
 	if err != nil {

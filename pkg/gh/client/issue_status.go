@@ -146,8 +146,9 @@ func (g *GitHubClient) ListRepositoryIssueStatuses(ctx context.Context, owner, r
 }
 
 // GetIssueStatus returns an issue together with its native status. Status is nil
-// when the issue has no status or issue statuses aren't available. It returns an
-// error when the number identifies a pull request or no issue exists.
+// when the issue has no status assigned. It returns an error when the number
+// identifies a pull request, no issue exists, or the server does not support the
+// Issue.status field (the GraphQL query itself fails in that case).
 func (g *GitHubClient) GetIssueStatus(ctx context.Context, owner, repo string, number int) (*IssueWithStatus, error) {
 	graphql, err := g.GetOrCreateGraphQLClient()
 	if err != nil {
