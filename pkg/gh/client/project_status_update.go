@@ -23,8 +23,8 @@ type ProjectV2StatusUpdate struct {
 	ID         string
 	Body       string
 	Status     ProjectV2StatusUpdateStatus // INACTIVE, ON_TRACK, AT_RISK, OFF_TRACK, COMPLETE
-	StartDate  string // YYYY-MM-DD, empty when unset
-	TargetDate string // YYYY-MM-DD, empty when unset
+	StartDate  string                      // YYYY-MM-DD, empty when unset
+	TargetDate string                      // YYYY-MM-DD, empty when unset
 	Creator    string
 	CreatedAt  string
 	UpdatedAt  string
