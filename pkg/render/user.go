@@ -91,3 +91,11 @@ func (r *Renderer) RenderUserDetails(users []*github.User) error {
 	headers := []string{"LOGIN", "NAME", "ROLE", "EMAIL", "SUSPENDED"}
 	return r.RenderUsers(users, headers)
 }
+
+// RenderOutsideCollaborators renders organization outside collaborators with summary or detailed columns.
+func (r *Renderer) RenderOutsideCollaborators(users []*github.User, details bool) error {
+	if details {
+		return r.RenderUsers(users, []string{"LOGIN", "NAME", "EMAIL", "SUSPENDED"})
+	}
+	return r.RenderUsers(users, []string{"USERNAME", "URL"})
+}
