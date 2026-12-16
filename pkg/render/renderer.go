@@ -3,7 +3,6 @@ package render
 import (
 	"bytes"
 	"fmt"
-	"io"
 	"os"
 	"strconv"
 	"strings"
@@ -171,31 +170,7 @@ func (r *Renderer) writeMarkdownCodeBlock(content string) error {
 }
 
 func (r *Renderer) writeMarkdownCodeBlockWithInfo(content, info string) error {
-	fenceLength, run := 3, 0
-	// The fence must be longer than any backtick run in the content.
-	for _, c := range content {
-		if c == '`' {
-			run++
-			if run >= fenceLength {
-				fenceLength = run + 1
-			}
-		} else {
-			run = 0
-		}
-	}
-	fence := strings.Repeat("`", fenceLength)
-	if content != "" && !strings.HasSuffix(content, "\n") {
-		content += "\n"
-	}
-	block := "\n\n" + fence + info + "\n" + content + fence + "\n\n"
-	n, err := io.WriteString(r.IO.Out, block)
-	if err != nil {
-		return err
-	}
-	if n < len(block) {
-		return io.ErrShortWrite
-	}
-	return nil
+	return writeMarkdownCodeBlock(r.IO.Out, info, content, "\n\n", "\n")
 }
 
 // WriteError logs an error that occurred during rendering
