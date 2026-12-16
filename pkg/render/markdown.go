@@ -1,6 +1,8 @@
 package render
 
 import (
+	"encoding/json"
+	"io"
 	"regexp"
 	"strings"
 )
@@ -51,4 +53,47 @@ func escapeMarkdownPunctuation(value, punctuation string) string {
 		b.WriteRune(c)
 	}
 	return b.String()
+}
+
+// WriteMarkdownCodeBlock writes content inside a Markdown code fence, using info as
+// the optional fence info string. The fence is lengthened when content contains
+// backtick runs so the content cannot close the block early.
+func WriteMarkdownCodeBlock(w io.Writer, info, content string) error {
+	return writeMarkdownCodeBlock(w, info, content, "", "")
+}
+
+func writeMarkdownCodeBlock(w io.Writer, info, content, prefix, suffix string) error {
+	fenceLength, run := 3, 0
+	for _, c := range content {
+		if c == '`' {
+			run++
+			if run >= fenceLength {
+				fenceLength = run + 1
+			}
+		} else {
+			run = 0
+		}
+	}
+	fence := strings.Repeat("`", fenceLength)
+	if content != "" && !strings.HasSuffix(content, "\n") {
+		content += "\n"
+	}
+	block := prefix + fence + info + "\n" + content + fence + "\n" + suffix
+	n, err := io.WriteString(w, block)
+	if err != nil {
+		return err
+	}
+	if n != len(block) {
+		return io.ErrShortWrite
+	}
+	return nil
+}
+
+// RenderJSONCodeBlock writes v as indented JSON inside a Markdown code fence.
+func (r *Renderer) RenderJSONCodeBlock(v any) error {
+	data, err := json.MarshalIndent(v, "", "  ")
+	if err != nil {
+		return err
+	}
+	return WriteMarkdownCodeBlock(r.IO.Out, "json", string(data))
 }
