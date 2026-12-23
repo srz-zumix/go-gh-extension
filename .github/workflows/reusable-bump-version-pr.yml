@@ -94,7 +94,8 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_TITLE: ${{ steps.check-diff.outputs.pr_title }}
         run: |
-          if ! gh pr list --head "${BRANCH}" --state open --json number --jq '.[0].number' | grep -q .; then
+          existing_pr="$(gh pr list --head "${BRANCH}" --state open --json number --jq '.[0].number')"
+          if [ -z "${existing_pr}" ]; then
             gh pr create \
               --title "${PR_TITLE}" \
               --body "Bump version to ${TAG}" \
