@@ -5,7 +5,7 @@ go 1.27.3
 require (
 	github.com/Songmu/skillsmith v0.2.0
 	github.com/bradleyfalzon/ghinstallation/v2 v2.19.0
-	github.com/cli/cli/v2 v2.106.1
+	github.com/cli/cli/v2 v2.108.0
 	github.com/cli/go-gh/v2 v2.17.1
 	github.com/cli/shurcooL-graphql v0.0.4
 	github.com/ddddddO/gtree v1.14.9
@@ -86,7 +86,7 @@ require (
 	github.com/thlib/go-timezone-local v0.1.0 // indirect
 	github.com/xo/terminfo v1.3.1 // indirect
 	go.yaml.in/yaml/v3 v3.0.6 // indirect
-	golang.org/x/mod v0.43.0 // indirect
+	golang.org/x/mod v0.44.0 // indirect
 	golang.org/x/oauth2 v0.38.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/sys v0.51.0 // indirect
